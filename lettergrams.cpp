@@ -10,6 +10,24 @@
 #include <numeric>
 #include <climits>
 #include <optional>
+#include <utility>
+
+// Defer callback
+template <typename F>
+struct Defer {
+    F callback;
+    Defer(F&& f) : callback(std::forward<F>(f)) {}
+    ~Defer() { callback(); }
+};
+
+template <typename F>
+Defer<F> make_defer(F&& f) {
+    return Defer<F>(std::forward<F>(f));
+}
+
+#define DEFER_CONCAT_INNER(x, y) x##y
+#define DEFER_CONCAT(x, y) DEFER_CONCAT_INNER(x, y)
+#define DEFER(code) auto DEFER_CONCAT(_defer_, __COUNTER__) = make_defer([&]() { code; })
 
 constexpr static int kGridSize = 5;
 constexpr static int kBlankVal = 26;
@@ -40,6 +58,34 @@ enum class Tile : uint8_t {
     kDW,
     kTW,
 };
+
+int letter_multiplier(Tile tile) {
+    switch (tile) {
+        case Tile::kDL:
+            return 2;
+        case Tile::kTL:
+            return 3;
+        case Tile::kBlank:
+        case Tile::kDW:
+        case Tile::kTW:
+            return 1;
+    }
+    assert(false);
+}
+
+int word_multiplier(Tile tile) {
+    switch (tile) {
+        case Tile::kDW:
+            return 2;
+        case Tile::kTW:
+            return 3;
+        case Tile::kBlank:
+        case Tile::kDL:
+        case Tile::kTL:
+            return 1;
+    }
+    assert(false);
+}
 
 std::ostream& operator<<(std::ostream& out, const Tile& tile) {
     switch (tile) {
@@ -82,7 +128,7 @@ Level read_level(std::string path) {
     Level level;
     std::ifstream in(path);
     std::string line;
-    level.tiles.assign(5, std::vector<Tile>(kGridSize, Tile::kBlank));
+    level.tiles.assign(kGridSize, std::vector<Tile>(kGridSize, Tile::kBlank));
     for (int iRow = 0; iRow < kGridSize; iRow++) {
         assert(getline(in, line));
         std::stringstream ss(line);
@@ -100,6 +146,8 @@ Level read_level(std::string path) {
                 tile = Tile::kTL;
             } else if (token == "W") {
                 tile = Tile::kTW;
+            } else {
+                assert(false);
             }
             level.tiles[iRow][iCol] = tile;
         }
@@ -158,7 +206,7 @@ int dx[4] = {-1, 0, 1, 0};
 int dy[4] = {0, -1, 0, 1};
 
 struct Solution {
-    // 0-26 if letter, -1 if left blank
+    // 0-26 if letter, kBlankVal if left blank
     std::vector<std::vector<int>> grid;
 };
 
@@ -255,20 +303,6 @@ std::vector<Segment> extract_segments(const Level& level, const Solution& soluti
 }
 
 bool is_valid(const Level& level, const std::vector<std::string>& dictionary, const Solution& solution) {
-    // Check all letters are used exactly once
-    std::vector<int> letter_count = get_letter_hist(level);
-    for (int i = 0; i < kGridSize; i++) {
-        for (int j = 0; j < kGridSize; j++) {
-            if (solution.grid[i][j] == -1) continue;
-            --letter_count[solution.grid[i][j]];
-        }
-    }
-    for (int i = 0; i < (int) letter_count.size(); i++) {
-        if (letter_count[i] != 0) {
-            return false;
-        }
-    }
-
     // Check exactly one connected component
     std::vector<std::vector<int>> vis(kGridSize, std::vector<int>(kGridSize, -1));
     int iter = 0;
@@ -329,11 +363,6 @@ std::vector<std::vector<int>> get_valid_rows(const Level& level, const std::vect
 
     std::string word;
     while (true) {
-        // for (int i = 0; i < kGridSize; i++) {
-        //     std::cout << combination[i] << ' ';
-        // }
-        // std::cout << '\n';
-
         bool valid = true;
 
         // Check all words are in dictionary
@@ -402,8 +431,7 @@ std::vector<std::vector<int>> get_star_strings(const std::vector<std::vector<int
     return ans;
 }
 
-std::optional<Solution> find_optimal_solution(const Level& level, const std::vector<std::string>& dictionary, const std::vector<int>& points) {
-
+std::optional<Solution> find_optimal_solution(const Level& level, const std::vector<std::string>& dictionary, const std::vector<int>& points) {    
     std::cout << "Calculating number of valid rows...\n";
     std::vector<std::vector<int>> valid_rows = get_valid_rows(level, dictionary);
     std::vector<std::vector<int>> star_strings = get_star_strings(valid_rows);
@@ -414,11 +442,6 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     Solution solution{
         .grid = std::vector<std::vector<int>>(kGridSize, std::vector<int>(kGridSize, kStarVal))
     };
-    std::vector<int> letter_counts = get_letter_hist(level);
-    // Add number of blanks for the remaining
-    int total_letters = std::accumulate(letter_counts.begin(), letter_counts.end(), 0);
-    assert(total_letters <= kGridSize * kGridSize);
-    letter_counts.push_back(kGridSize * kGridSize - total_letters);
 
     std::function<bool(int)> check_valid_row = [&](int i) -> bool {
         auto it = std::lower_bound(star_strings.begin(), star_strings.end(), solution.grid[i]);
@@ -436,74 +459,123 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     Solution best_solution;
     int best_score = -1;
 
-    // TODO: Form a connected component as you go, don't try to set blanks
-    auto search = [&](auto& search) -> void {
-        int min_possibilities = INT_MAX;
-        int besti = -1;
-        int bestj = -1;
-        for (int i = 0; i < kGridSize; i++) {
-            for (int j = 0; j < kGridSize; j++) {
-                if (solution.grid[i][j] != kStarVal) {
-                    // Already decided
-                    continue;
-                }
-                int possibilities = 0;
-                for (int val = 0; val <= 26; val++) {
-                    if (letter_counts[val] <= 0) continue;
-                    // Check if valid row + col still
-                    solution.grid[i][j] = val;
-                    if (check_valid_row(i) && check_valid_col(j)) {
-                        possibilities++;
-                    }
-                }
-                solution.grid[i][j] = kStarVal;
-
-                if (possibilities < min_possibilities) {
-                    min_possibilities = possibilities;
-                    besti = i;
-                    bestj = j;
-                }
+    // Calculate an "optimistic" multiplier for each square, used to derive an upper bound on the score
+    // for a given placement of letters.
+    std::vector<std::vector<int>> opt_multiplier(kGridSize, std::vector<int>(kGridSize, 0));
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            int letter_mult = letter_multiplier(level.tiles[i][j]);
+            // row
+            int word_mult_row = 1;
+            for (int k = 0; k < kGridSize; k++) {
+                word_mult_row *= word_multiplier(level.tiles[i][k]);
             }
+            // col
+            int word_mult_col = 1;
+            for (int k = 0; k < kGridSize; k++) {
+                word_mult_col *= word_multiplier(level.tiles[k][j]);
+            }
+            // Note: the above may double count the intersection, but this is valid because the tile may
+            // form a word horizontally and another word vertically.
+            opt_multiplier[i][j] = letter_mult * (word_mult_row + word_mult_col);
+        }
+    }
+
+    struct SortedLetter {
+        int letter;
+        int score;
+        explicit SortedLetter(int letter, int score) : letter(letter), score(score) {}
+        bool operator<(const SortedLetter& o) const {
+            return score < o.score;
+        }
+    };
+
+    struct SortedTile {
+        int i;
+        int j;
+        int multiplier;
+        explicit SortedTile(int i, int j, int multiplier) : i(i), j(j), multiplier(multiplier) {}
+        bool operator<(const SortedTile& o) const {
+            return multiplier < o.multiplier;
+        }
+    };
+
+    std::vector<SortedLetter> sorted_letters;
+    std::vector<SortedTile> sorted_tiles;
+
+    for (int letter : level.letters) {
+        sorted_letters.push_back(SortedLetter{letter, points[letter]});
+    }
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            sorted_tiles.push_back(SortedTile{i, j, opt_multiplier[i][j]});
+        }
+    }
+
+    std::stable_sort(sorted_letters.rbegin(), sorted_letters.rend());
+    std::stable_sort(sorted_tiles.rbegin(), sorted_tiles.rend());
+
+    std::vector<bool> placed(sorted_letters.size(), false);
+
+    auto search = [&](auto& search) -> bool {
+
+        std::cout << solution << std::endl;
+
+        int pos_to_place = 0;
+        while (pos_to_place < (int) placed.size() && placed[pos_to_place]) {
+            pos_to_place++;
         }
 
-        if (min_possibilities == 0) {
-            // Prune
-            return;
-        }
-        if (min_possibilities == INT_MAX) {
+        if (pos_to_place == (int) placed.size()) {
             // All squares decided!
             if (is_valid(level, dictionary, solution)) {
                 // TODO: Save, evaluate points if there was an existing solution?
                 std::cout << solution << '\n';
                 best_solution = solution;
                 best_score = 1;
+                return true;
+            } else {
+                return false;
             }
-            return;
         }
 
-        // Iterate all options for chosen square
-        for (int val = 0; val <= 26; val++) {
-            if (letter_counts[val] <= 0) continue;
-            --letter_counts[val];
-            solution.grid[besti][bestj] = val;
-            if (check_valid_row(besti) && check_valid_col(bestj)) {
-                search(search);
+        placed[pos_to_place] = true;
+
+        int selected_letter = sorted_letters[pos_to_place].letter;
+
+        bool found = false;
+        for (int tile_to_place = 0; tile_to_place < (int) sorted_tiles.size(); tile_to_place++) {
+            const SortedTile& tile = sorted_tiles[tile_to_place];
+            if (solution.grid[tile.i][tile.j] != kStarVal) {
+                continue;
             }
-            ++letter_counts[val];
+            solution.grid[tile.i][tile.j] = selected_letter;
+
+            if (check_valid_row(tile.i) && check_valid_col(tile.j)) {
+                if (search(search)) {
+                    found = true;
+                }
+            }
+
+            solution.grid[tile.i][tile.j] = kStarVal;
         }
-        solution.grid[besti][bestj] = kStarVal;
+
+        placed[pos_to_place] = false;
+        return found;
     };
-    search(search);
+
+    if (!search(search)) {
+        return std::nullopt;
+    }
 
     solution = best_solution;
 
-    // Replace blanks back with -1
-    // TODO: Consider using blank val everywhere instead of -1
+    // Replace blanks back with kBlankVal
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
             int& val = solution.grid[i][j];
             if (val >= 26) {
-                val = -1;
+                val = kBlankVal;
             }
         }
     }
