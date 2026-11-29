@@ -1,0 +1,7 @@
+10 Q Z
+8 J X
+5 K
+4 F H V W Y
+3 B C M P
+2 D G
+1 A E I O U L N S T R

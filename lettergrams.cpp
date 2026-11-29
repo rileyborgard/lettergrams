@@ -1,0 +1,560 @@
+
+#include <vector>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <cassert>
+#include <iostream>
+#include <algorithm>
+#include <queue>
+#include <numeric>
+#include <climits>
+#include <optional>
+
+constexpr static int kGridSize = 5;
+constexpr static int kBlankVal = 26;
+constexpr static int kStarVal = 27;
+
+std::vector<int> get_points() {
+    std::vector<int> points(26, 0);
+    std::ifstream in("res/points.txt");
+    std::string line;
+    while (getline(in, line)) {
+        std::stringstream ss(line);
+        int val;
+        ss >> val;
+        std::string letter;
+        while (ss >> letter) {
+            assert(letter.length() == 1);
+            assert(letter[0] >= 'A' && letter[0] <= 'Z');
+            points[letter[0] - 'A'] = val;
+        }
+    }
+    return points;
+}
+
+enum class Tile : uint8_t {
+    kBlank,
+    kDL,
+    kTL,
+    kDW,
+    kTW,
+};
+
+std::ostream& operator<<(std::ostream& out, const Tile& tile) {
+    switch (tile) {
+    case Tile::kBlank:
+        return out << '_';
+    case Tile::kDL:
+        return out << 'l';
+    case Tile::kTL:
+        return out << 'L';
+    case Tile::kDW:
+        return out << 'w';
+    case Tile::kTW:
+        return out << 'W';
+    }
+    __builtin_unreachable();
+}
+
+struct Level {
+    std::vector<std::vector<Tile>> tiles;
+    std::vector<int> letters;
+};
+
+std::ostream& operator<<(std::ostream& out, const Level& level) {
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            out << level.tiles[i][j];
+            if (j + 1 < kGridSize) {
+                out << ' ';
+            }
+        }
+        out << '\n';
+    }
+    for (const int letter : level.letters) {
+        out << (char) ('A' + letter) << ' ';
+    }
+    return out;
+}
+
+Level read_level(std::string path) {
+    Level level;
+    std::ifstream in(path);
+    std::string line;
+    level.tiles.assign(5, std::vector<Tile>(kGridSize, Tile::kBlank));
+    for (int iRow = 0; iRow < kGridSize; iRow++) {
+        assert(getline(in, line));
+        std::stringstream ss(line);
+        for (int iCol = 0; iCol < kGridSize; iCol++) {
+            std::string token;
+            assert(ss >> token);
+            Tile tile;
+            if (token == "_") {
+                tile = Tile::kBlank;
+            } else if (token == "l") {
+                tile = Tile::kDL;
+            } else if (token == "w") {
+                tile = Tile::kDW;
+            } else if (token == "L") {
+                tile = Tile::kTL;
+            } else if (token == "W") {
+                tile = Tile::kTW;
+            }
+            level.tiles[iRow][iCol] = tile;
+        }
+    }
+    while (getline(in, line)) {
+        std::stringstream ss(line);
+        std::string token;
+        while (ss >> token) {
+            assert(token.length() == 1);
+            assert(token[0] >= 'A' && token[0] <= 'Z');
+            level.letters.push_back(token[0] - 'A');
+        }
+    }
+    return level;
+}
+
+std::vector<std::string> read_dictionary() {
+    std::ifstream in("res/dictionary.txt");
+    std::string line;
+    
+    std::vector<std::string> dictionary;
+    while (in >> line) {
+        std::transform(line.begin(), line.end(), line.begin(), ::toupper);
+        dictionary.push_back(line);
+    }
+    assert(std::is_sorted(dictionary.begin(), dictionary.end()));
+    return dictionary;
+}
+
+std::vector<int> get_letter_hist(const Level& level) {
+    std::vector<int> letter_count(26, 0);
+    for (int letter : level.letters) {
+        letter_count[letter]++;
+    }
+    return letter_count;
+}
+
+void filter_dictionary(const Level& level, std::vector<std::string>& dictionary) {
+    std::vector<int> letter_count = get_letter_hist(level);
+
+    dictionary.erase(std::remove_if(dictionary.begin(), dictionary.end(), [&](const std::string& word) -> bool {
+        bool valid = true;
+        for (char c : word) {
+            if (--letter_count[c - 'A'] < 0) {
+                valid = false;
+            }
+        }
+        for (char c : word) {
+            ++letter_count[c - 'A'];
+        }
+        return !valid;
+    }), dictionary.end());
+}
+
+int dx[4] = {-1, 0, 1, 0};
+int dy[4] = {0, -1, 0, 1};
+
+struct Solution {
+    // 0-26 if letter, -1 if left blank
+    std::vector<std::vector<int>> grid;
+};
+
+std::ostream& operator<<(std::ostream& out, const Solution& solution) {
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            int val = solution.grid[i][j];
+            char c = (val >= 0 && val < 26 ? 'A' + val : '_');
+            out << c << ' ';
+        }
+        out << '\n';
+    }
+    return out;
+}
+
+bool in_bounds(int x, int y) {
+    return 0 <= x && x < kGridSize && 0 <= y && y < kGridSize;
+}
+
+struct Segment {
+    std::string word;
+    std::vector<Tile> tiles;
+
+    int get_score(const std::vector<int>& points) const {
+        bool dw = false, tw = false;
+        assert(word.length() == tiles.size());
+
+        int score = 0;
+
+        for (int i = 0; i < (int) word.length(); i++) {
+            const int p = points[word[i] - 'A'];
+            if (tiles[i] == Tile::kTW) {
+                tw = true;
+                score += p;
+            } else if (tiles[i] == Tile::kDW) {
+                dw = true;
+                score += p;
+            } else if (tiles[i] == Tile::kTL) {
+                score += 3 * p;
+            } else if (tiles[i] == Tile::kDL) {
+                score += 2 * p;
+            } else {
+                assert(tiles[i] == Tile::kBlank);
+                score += p;
+            }
+        }
+        if (dw) score *= 2;
+        if (tw) score *= 3;
+        return score;
+    }
+};
+
+std::vector<Segment> extract_segments(const Level& level, const Solution& solution) {
+    std::vector<Segment> segments;
+
+    std::string word;
+    std::vector<Tile> tiles;
+
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            if (solution.grid[i][j] == -1) continue;
+            int j2 = j;
+            word.clear();
+            tiles.clear();
+            while (j2 < kGridSize && solution.grid[i][j2] != -1) {
+                word.push_back((char) ('A' + solution.grid[i][j2]));
+                tiles.push_back(level.tiles[i][j2]);
+                j2++;
+            }
+            if (word.length() > 1) {
+                segments.push_back(Segment{word, tiles});
+            }
+            j = j2;
+        }
+    }
+    for (int j = 0; j < kGridSize; j++) {
+        for (int i = 0; i < kGridSize; i++) {
+            if (solution.grid[i][j] == -1) continue;
+            int i2 = i;
+            word.clear();
+            tiles.clear();
+            while (i2 < kGridSize && solution.grid[i2][j] != -1) {
+                word.push_back((char) ('A' + solution.grid[i2][j]));
+                tiles.push_back(level.tiles[i2][j]);
+                i2++;
+            }
+            if (word.length() > 1) {
+                segments.push_back(Segment{word, tiles});
+            }
+            i = i2;
+        }
+    }
+    return segments;
+}
+
+bool is_valid(const Level& level, const std::vector<std::string>& dictionary, const Solution& solution) {
+    // Check all letters are used exactly once
+    std::vector<int> letter_count = get_letter_hist(level);
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            if (solution.grid[i][j] == -1) continue;
+            --letter_count[solution.grid[i][j]];
+        }
+    }
+    for (int i = 0; i < (int) letter_count.size(); i++) {
+        if (letter_count[i] != 0) {
+            return false;
+        }
+    }
+
+    // Check exactly one connected component
+    std::vector<std::vector<int>> vis(kGridSize, std::vector<int>(kGridSize, -1));
+    int iter = 0;
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            if (solution.grid[i][j] == -1 || vis[i][j] != -1) continue;
+            std::queue<std::pair<int, int>> Q;
+            vis[i][j] = iter;
+            Q.push({i, j});
+            while (!Q.empty()) {
+                auto [x, y] = Q.front();
+                Q.pop();
+                for (int dir = 0; dir < 4; dir++) {
+                    int xx = x + dx[dir];
+                    int yy = y + dy[dir];
+                    if (!in_bounds(xx, yy) || solution.grid[xx][yy] == -1 || vis[xx][yy] == iter) {
+                        continue;
+                    }
+                    vis[xx][yy] = iter;
+                    Q.push({xx, yy});
+                }
+            }
+            iter++;
+        }
+    }
+    if (iter != 1) {
+        return false;
+    }
+
+    // Check all valid words
+    std::vector<Segment> segments = extract_segments(level, solution);
+    for (const Segment& segment : segments) {
+        auto it = std::lower_bound(dictionary.begin(), dictionary.end(), segment.word);
+        if (it == dictionary.end() || *it != segment.word) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int get_score(const Level& level, const std::vector<int>& points, const Solution& solution) {
+    std::vector<Segment> segments = extract_segments(level, solution);
+    int score = 0;
+    for (const Segment& segment : segments) {
+        score += segment.get_score(points);
+    }
+    return score;
+}
+
+std::vector<std::vector<int>> get_valid_rows(const Level& level, const std::vector<std::string>& dictionary) {
+    // 0-25: letters
+    // 26: blank
+    std::vector<int> combination(kGridSize, 0);
+
+    std::vector<int> letter_count = get_letter_hist(level);
+
+    std::vector<std::vector<int>> ans;
+
+    std::string word;
+    while (true) {
+        // for (int i = 0; i < kGridSize; i++) {
+        //     std::cout << combination[i] << ' ';
+        // }
+        // std::cout << '\n';
+
+        bool valid = true;
+
+        // Check all words are in dictionary
+        for (int i = 0; i < kGridSize && valid; i++) {
+            if (combination[i] == 26) continue;
+            int i2 = i;
+            word.clear();
+            while (i2 < kGridSize && combination[i2] < 26) {
+                word.push_back((char) ('A' + combination[i2]));
+                i2++;
+            }
+            if (word.length() > 1) {
+                auto it = std::lower_bound(dictionary.begin(), dictionary.end(), word);
+                if (it == dictionary.end() || *it != word) {
+                    valid = false;
+                    break;
+                }
+            }
+            i = i2;
+        }
+
+        // Check letter counts
+        for (int i = 0; i < kGridSize; i++) {
+            if (combination[i] == 26) continue;
+            if (--letter_count[combination[i]] < 0) {
+                valid = false;
+            }
+        }
+        // Add back
+        for (int i = 0; i < kGridSize; i++) {
+            if (combination[i] == 26) continue;
+            ++letter_count[combination[i]];
+        }
+
+        if (valid) {
+            ans.push_back(combination);
+        }
+
+        // Advance combination
+        int idx = 0;
+        while (idx < kGridSize && combination[idx] == 26) {
+            combination[idx] = 0;
+            idx++;
+        }
+        if (idx == kGridSize) break;
+        combination[idx]++;
+    }
+    return ans;
+}
+
+std::vector<std::vector<int>> get_star_strings(const std::vector<std::vector<int>>& str) {
+    std::vector<std::vector<int>> ans;
+    for (const std::vector<int>& word : str) {
+        for (int mask = 0; mask < (1 << kGridSize); mask++) {
+            std::vector<int> starred = word;
+            for (int i = 0; i < kGridSize; i++) {
+                if (mask >> i & 1) {
+                    starred[i] = kStarVal;
+                }
+            }
+            ans.push_back(starred);
+        }
+    }
+    std::sort(ans.begin(), ans.end());
+    ans.erase(std::unique(ans.begin(), ans.end()), ans.end());
+    return ans;
+}
+
+std::optional<Solution> find_optimal_solution(const Level& level, const std::vector<std::string>& dictionary, const std::vector<int>& points) {
+
+    std::cout << "Calculating number of valid rows...\n";
+    std::vector<std::vector<int>> valid_rows = get_valid_rows(level, dictionary);
+    std::vector<std::vector<int>> star_strings = get_star_strings(valid_rows);
+    std::cout << "Number of valid rows: " << valid_rows.size() << '\n';
+    std::cout << "Number of star strings: " << star_strings.size() << '\n';
+
+    // Maintain current state of the search
+    Solution solution{
+        .grid = std::vector<std::vector<int>>(kGridSize, std::vector<int>(kGridSize, kStarVal))
+    };
+    std::vector<int> letter_counts = get_letter_hist(level);
+    // Add number of blanks for the remaining
+    int total_letters = std::accumulate(letter_counts.begin(), letter_counts.end(), 0);
+    assert(total_letters <= kGridSize * kGridSize);
+    letter_counts.push_back(kGridSize * kGridSize - total_letters);
+
+    std::function<bool(int)> check_valid_row = [&](int i) -> bool {
+        auto it = std::lower_bound(star_strings.begin(), star_strings.end(), solution.grid[i]);
+        return it != star_strings.end() && *it == solution.grid[i];
+    };
+    std::vector<int> scratch(kGridSize, kStarVal);
+    std::function<bool(int)> check_valid_col = [&](int j) -> bool {
+        for (int i = 0; i < kGridSize; i++) {
+            scratch[i] = solution.grid[i][j];
+        }
+        auto it = std::lower_bound(star_strings.begin(), star_strings.end(), scratch);
+        return it != star_strings.end() && *it == scratch;
+    };
+
+    Solution best_solution;
+    int best_score = -1;
+
+    // TODO: Form a connected component as you go, don't try to set blanks
+    auto search = [&](auto& search) -> void {
+        int min_possibilities = INT_MAX;
+        int besti = -1;
+        int bestj = -1;
+        for (int i = 0; i < kGridSize; i++) {
+            for (int j = 0; j < kGridSize; j++) {
+                if (solution.grid[i][j] != kStarVal) {
+                    // Already decided
+                    continue;
+                }
+                int possibilities = 0;
+                for (int val = 0; val <= 26; val++) {
+                    if (letter_counts[val] <= 0) continue;
+                    // Check if valid row + col still
+                    solution.grid[i][j] = val;
+                    if (check_valid_row(i) && check_valid_col(j)) {
+                        possibilities++;
+                    }
+                }
+                solution.grid[i][j] = kStarVal;
+
+                if (possibilities < min_possibilities) {
+                    min_possibilities = possibilities;
+                    besti = i;
+                    bestj = j;
+                }
+            }
+        }
+
+        if (min_possibilities == 0) {
+            // Prune
+            return;
+        }
+        if (min_possibilities == INT_MAX) {
+            // All squares decided!
+            if (is_valid(level, dictionary, solution)) {
+                // TODO: Save, evaluate points if there was an existing solution?
+                std::cout << solution << '\n';
+                best_solution = solution;
+                best_score = 1;
+            }
+            return;
+        }
+
+        // Iterate all options for chosen square
+        for (int val = 0; val <= 26; val++) {
+            if (letter_counts[val] <= 0) continue;
+            --letter_counts[val];
+            solution.grid[besti][bestj] = val;
+            if (check_valid_row(besti) && check_valid_col(bestj)) {
+                search(search);
+            }
+            ++letter_counts[val];
+        }
+        solution.grid[besti][bestj] = kStarVal;
+    };
+    search(search);
+
+    solution = best_solution;
+
+    // Replace blanks back with -1
+    // TODO: Consider using blank val everywhere instead of -1
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            int& val = solution.grid[i][j];
+            if (val >= 26) {
+                val = -1;
+            }
+        }
+    }
+
+    if (best_score < 0) {
+        return std::nullopt;
+    }
+
+    return solution;
+}
+
+void solve_level(std::string levelPath) {
+    std::vector<int> points = get_points();
+
+    Level level = read_level(levelPath);
+    std::cout << level << '\n';
+
+    std::vector<std::string> dictionary = read_dictionary();
+    filter_dictionary(level, dictionary);
+
+    std::cout << "Filtered dictionary size: " << dictionary.size() << '\n';
+
+    std::optional<Solution> maybe_solution = find_optimal_solution(level, dictionary, points);
+    if (!maybe_solution) {
+        std::cout << "Failed to find a solution!\n";
+        return;
+    }
+
+    Solution solution = std::move(*maybe_solution);
+
+    // std::vector<std::string> example_solution = {
+    //     "_JARS",
+    //     "_E_AH",
+    //     "_DAW_",
+    //     "_IN__",
+    //     "_____",
+    // };
+    // for (int i = 0; i < kGridSize; i++) {
+    //     for (int j = 0; j < kGridSize; j++) {
+    //         solution.grid[i][j] = (example_solution[i][j] == '_' ? -1 : example_solution[i][j] - 'A');
+    //     }
+    // }
+
+    const bool valid = is_valid(level, dictionary, solution);
+    if (!valid) {
+        std::cout << "Solution is invalid!\n";
+        return;
+    }
+    std::cout << "Score: " << get_score(level, points, solution) << '\n';
+}
+
+int main() {
+    solve_level("res/level.txt");
+}
