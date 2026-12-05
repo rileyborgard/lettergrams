@@ -352,14 +352,29 @@ int get_score(const Level& level, const std::vector<int>& points, const Solution
     return score;
 }
 
-std::vector<std::vector<int>> get_valid_rows(const Level& level, const std::vector<std::string>& dictionary) {
+struct Row {
     // 0-25: letters
     // 26: blank
+    // 27: star
+    std::vector<int> letters;
+    // bit i set if this row can form a word with the i-th letter
+    int mask;
+
+    bool operator<(const Row& o) const {
+        return letters < o.letters;
+    }
+    bool operator<(const std::vector<int>& o_letters) const {
+        return letters < o_letters;
+    }
+};
+
+std::vector<Row> get_valid_rows(const Level& level, const std::vector<std::string>& dictionary) {
+
     std::vector<int> combination(kGridSize, 0);
 
     std::vector<int> letter_count = get_letter_hist(level);
 
-    std::vector<std::vector<int>> ans;
+    std::vector<Row> ans;
 
     std::string word;
     while (true) {
@@ -398,7 +413,16 @@ std::vector<std::vector<int>> get_valid_rows(const Level& level, const std::vect
         }
 
         if (valid) {
-            ans.push_back(combination);
+            int mask = 0;
+            for (int i = 0; i < kGridSize; i++) {
+                if (combination[i] != 26 && ((i > 0 && combination[i - 1] != 26) || (i + 1 < kGridSize && combination[i + 1] != 26))) {
+                    mask |= (1 << i);
+                }
+            }
+            ans.push_back(Row{
+                .letters = combination,
+                .mask = mask,
+            });
         }
 
         // Advance combination
@@ -413,51 +437,115 @@ std::vector<std::vector<int>> get_valid_rows(const Level& level, const std::vect
     return ans;
 }
 
-std::vector<std::vector<int>> get_star_strings(const std::vector<std::vector<int>>& str) {
-    std::vector<std::vector<int>> ans;
-    for (const std::vector<int>& word : str) {
+std::vector<Row> get_star_strings(const std::vector<Row>& str) {
+    std::vector<Row> ans;
+    for (const Row& row : str) {
         for (int mask = 0; mask < (1 << kGridSize); mask++) {
-            std::vector<int> starred = word;
+            std::vector<int> starred = row.letters;
             for (int i = 0; i < kGridSize; i++) {
                 if (mask >> i & 1) {
                     starred[i] = kStarVal;
                 }
             }
-            ans.push_back(starred);
+            ans.push_back(Row{
+                .letters = starred,
+                .mask = row.mask,
+            });
         }
     }
     std::sort(ans.begin(), ans.end());
-    ans.erase(std::unique(ans.begin(), ans.end()), ans.end());
+
+    {
+        int i = 0;
+        int j = 0;
+
+        while (i < (int) ans.size()) {
+            int or_mask = 0;
+            int k = i;
+            for (; k < (int) ans.size() && ans[k].letters == ans[i].letters; k++) {
+                or_mask |= ans[k].mask;
+                k++;
+            }
+            ans[i].mask = or_mask;
+            ans[j++] = ans[i];
+            i = k;
+        }
+        ans.erase(ans.begin() + j, ans.end());
+    }
+
     return ans;
 }
 
 std::optional<Solution> find_optimal_solution(const Level& level, const std::vector<std::string>& dictionary, const std::vector<int>& points) {    
     std::cout << "Calculating number of valid rows...\n";
-    std::vector<std::vector<int>> valid_rows = get_valid_rows(level, dictionary);
-    std::vector<std::vector<int>> star_strings = get_star_strings(valid_rows);
+    std::vector<Row> valid_rows = get_valid_rows(level, dictionary);
+    std::vector<Row> star_strings = get_star_strings(valid_rows);
     std::cout << "Number of valid rows: " << valid_rows.size() << '\n';
     std::cout << "Number of star strings: " << star_strings.size() << '\n';
+
+    // for (const Row& row : star_strings) {
+    //     for (int i = 0; i < kGridSize; i++) {
+    //         if (row.letters[i] == kBlankVal) {
+    //             std::cout << "_" << (row.mask >> i & 1) << "-";
+    //             continue;
+    //         } else if (row.letters[i] == kStarVal) {
+    //             std::cout << "*" << (row.mask >> i & 1) << "-";
+    //             continue;
+    //         }
+    //         std::cout << ((char) (row.letters[i] + 'A')) << (row.mask >> i & 1) << "-";
+    //     }
+    //     std::cout << std::endl;
+    // }
+
+    // assert(false);
 
     // Maintain current state of the search
     Solution solution{
         .grid = std::vector<std::vector<int>>(kGridSize, std::vector<int>(kGridSize, kStarVal))
     };
 
-    std::function<bool(int)> check_valid_row = [&](int i) -> bool {
+    std::function<bool(int, int)> check_valid_row = [&](int i, int word_row_mask) -> bool {
         auto it = std::lower_bound(star_strings.begin(), star_strings.end(), solution.grid[i]);
-        return it != star_strings.end() && *it == solution.grid[i];
+        return it != star_strings.end() && it->letters == solution.grid[i] && ((it->mask & word_row_mask) == word_row_mask);
     };
     std::vector<int> scratch(kGridSize, kStarVal);
-    std::function<bool(int)> check_valid_col = [&](int j) -> bool {
+    std::function<bool(int, int)> check_valid_col = [&](int j, int word_col_mask) -> bool {
         for (int i = 0; i < kGridSize; i++) {
             scratch[i] = solution.grid[i][j];
         }
         auto it = std::lower_bound(star_strings.begin(), star_strings.end(), scratch);
-        return it != star_strings.end() && *it == scratch;
+        return it != star_strings.end() && it->letters == scratch && ((it->mask & word_col_mask) == word_col_mask);
     };
 
     Solution best_solution;
     int best_score = -1;
+
+    struct SortedLetter {
+        int letter;
+        int score;
+        explicit SortedLetter(int letter, int score) : letter(letter), score(score) {}
+        bool operator<(const SortedLetter& o) const {
+            return score < o.score;
+        }
+    };
+
+    struct SortedTile {
+        int i;
+        int j;
+        int multiplier;
+        bool row_word;
+        bool col_word;
+        bool operator<(const SortedTile& o) const {
+            return multiplier < o.multiplier;
+        }
+    };
+
+    std::vector<SortedLetter> sorted_letters;
+    std::vector<SortedTile> sorted_tiles;
+
+    for (int letter : level.letters) {
+        sorted_letters.push_back(SortedLetter{letter, points[letter]});
+    }
 
     // Calculate an "optimistic" multiplier for each square, used to derive an upper bound on the score
     // for a given placement of letters.
@@ -475,37 +563,35 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             for (int k = 0; k < kGridSize; k++) {
                 word_mult_col *= word_multiplier(level.tiles[k][j]);
             }
-            // Note: the above may double count the intersection, but this is valid because the tile may
-            // form a word horizontally and another word vertically.
-            opt_multiplier[i][j] = letter_mult * (word_mult_row + word_mult_col);
+
+            int mult_row = letter_mult * word_mult_row;
+            int mult_col = letter_mult * word_mult_col;
+
+            // If a tile is placed here it must form a word in its row, its column, or both.
+            sorted_tiles.push_back(SortedTile{
+                .i = i,
+                .j = j,
+                .multiplier = mult_row + mult_col,
+                .row_word = true,
+                .col_word = true,
+            });
+            sorted_tiles.push_back(SortedTile{
+                .i = i,
+                .j = j,
+                .multiplier = mult_row,
+                .row_word = true,
+                .col_word = false,
+            });
+            sorted_tiles.push_back(SortedTile{
+                .i = i,
+                .j = j,
+                .multiplier = mult_col,
+                .row_word = false,
+                .col_word = true,
+            });
         }
     }
 
-    struct SortedLetter {
-        int letter;
-        int score;
-        explicit SortedLetter(int letter, int score) : letter(letter), score(score) {}
-        bool operator<(const SortedLetter& o) const {
-            return score < o.score;
-        }
-    };
-
-    struct SortedTile {
-        int i;
-        int j;
-        int multiplier;
-        explicit SortedTile(int i, int j, int multiplier) : i(i), j(j), multiplier(multiplier) {}
-        bool operator<(const SortedTile& o) const {
-            return multiplier < o.multiplier;
-        }
-    };
-
-    std::vector<SortedLetter> sorted_letters;
-    std::vector<SortedTile> sorted_tiles;
-
-    for (int letter : level.letters) {
-        sorted_letters.push_back(SortedLetter{letter, points[letter]});
-    }
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
             sorted_tiles.push_back(SortedTile{i, j, opt_multiplier[i][j]});
@@ -517,9 +603,15 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
     std::vector<bool> placed(sorted_letters.size(), false);
 
-    auto search = [&](auto& search) -> bool {
+    std::vector<int> word_row_mask(kGridSize, 0);
+    std::vector<int> word_col_mask(kGridSize, 0);
 
-        std::cout << solution << std::endl;
+    int counter = 0;
+
+    auto search = [&](auto& search) -> bool {
+        if (counter++ % 100000 == 0) {
+            std::cout << solution << std::endl;
+        }
 
         int pos_to_place = 0;
         while (pos_to_place < (int) placed.size() && placed[pos_to_place]) {
@@ -551,13 +643,23 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             }
             solution.grid[tile.i][tile.j] = selected_letter;
 
-            if (check_valid_row(tile.i) && check_valid_col(tile.j)) {
+            if (tile.row_word) {
+                word_row_mask[tile.i] |= (1 << tile.j);
+            }
+            if (tile.col_word) {
+                word_col_mask[tile.j] |= (1 << tile.i);
+            }
+
+            if (check_valid_row(tile.i, word_row_mask[tile.i]) && check_valid_col(tile.j, word_col_mask[tile.j])) {
                 if (search(search)) {
                     found = true;
+                    assert(false);
                 }
             }
 
             solution.grid[tile.i][tile.j] = kStarVal;
+            word_row_mask[tile.i] &= ~(1 << tile.j);
+            word_col_mask[tile.j] &= ~(1 << tile.i);
         }
 
         placed[pos_to_place] = false;
