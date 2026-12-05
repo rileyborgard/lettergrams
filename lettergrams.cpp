@@ -776,19 +776,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         return std::nullopt;
     }
 
-    solution = best_solution;
-
-    // Replace blanks back with kBlankVal
-    for (int i = 0; i < kGridSize; i++) {
-        for (int j = 0; j < kGridSize; j++) {
-            int& val = solution.grid[i][j];
-            if (val >= 26) {
-                val = kBlankVal;
-            }
-        }
-    }
-
-    return solution;
+    return best_solution;
 }
 
 void solve_level(std::string levelPath) {
