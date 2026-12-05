@@ -649,6 +649,26 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         rollback(level);
     };
 
+    auto should_explore = [&](int idx, bool is_row, const Row& row, int& optimistic_score) -> bool {
+        if (!is_consistent(idx, is_row, row)) {
+            return false;
+        }
+        int stack_size = letter_stack.size();
+        place(idx, is_row, row);
+        DEFER({
+            unplace(idx, is_row, stack_size);
+        });
+
+        if (!is_connected(solution)) {
+            return false;
+        }
+        optimistic_score = get_optimistic_score(level, points, solution, letter_count);
+        if (optimistic_score <= best_score) {
+            return false;
+        }
+        return true;
+    };
+
     int upper_bound_score = get_optimistic_score(level, points, solution, letter_count);
     std::cout << "Upper bound on score: " << upper_bound_score << std::endl;
 
@@ -660,12 +680,13 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         int best_idx = -1;
         int best_cnt = INT_MAX;
         bool is_row = true;
+        int optimistic_score = 0;
 
         row_choices.assign(kGridSize, 0);
         for (int i = 0; i < kGridSize; i++) {
             if (row_decided[i]) continue;
             for (const Row& row : valid_rows) {
-                if (is_row_consistent(i, row)) {
+                if (should_explore(i, true, row, optimistic_score)) {
                     row_choices[i]++;
                 }
             }
@@ -683,7 +704,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         for (int j = 0; j < kGridSize; j++) {
             if (col_decided[j]) continue;
             for (const Row& row : valid_rows) {
-                if (is_col_consistent(j, row)) {
+                if (should_explore(j, false, row, optimistic_score)) {
                     col_choices[j]++;
                 }
             }
@@ -712,22 +733,9 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
         std::vector<std::pair<int, Row>> sorted_rows;
         for (const Row& row : valid_rows) {
-            if (!is_consistent(best_idx, is_row, row)) {
-                continue;
+            if (should_explore(best_idx, is_row, row, optimistic_score)) {
+                sorted_rows.push_back({optimistic_score, row});
             }
-            int stack_size = letter_stack.size();
-            place(best_idx, is_row, row);
-            DEFER({
-                unplace(best_idx, is_row, stack_size);
-            });
-            if (!is_connected(solution)) {
-                continue;
-            }
-            int optimistic_score = get_optimistic_score(level, points, solution, letter_count);
-            if (optimistic_score <= best_score) {
-                continue;
-            }
-            sorted_rows.push_back({optimistic_score, row});
         }
         std::sort(sorted_rows.begin(), sorted_rows.end(), [&](const std::pair<int, Row>& a, const std::pair<int, Row>& b) -> bool {
             return a.first > b.first;
