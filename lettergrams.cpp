@@ -34,7 +34,7 @@ constexpr static int kBlankVal = 26;
 constexpr static int kStarVal = 27;
 
 std::vector<int> get_points() {
-    std::vector<int> points(26, 0);
+    std::vector<int> points(28, 0);
     std::ifstream in("res/points.txt");
     std::string line;
     while (getline(in, line)) {
@@ -354,6 +354,83 @@ bool is_valid(const Level& level, const std::vector<std::string>& dictionary, co
     return true;
 }
 
+int get_optimistic_score(const Level& level, const std::vector<int>& points, const Solution& solution, const std::vector<int>& remaining_letter_counts) {
+    std::vector<std::vector<int>> mult(kGridSize, std::vector<int>(kGridSize, 0));
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            if (solution.grid[i][j] == kBlankVal) {
+                continue;
+            }
+            int j2 = j;
+            int word_mult = 1;
+            while (j2 < kGridSize && solution.grid[i][j2] != kBlankVal) {
+                word_mult *= word_multiplier(level.tiles[i][j2]);
+                j2++;
+            }
+            if (j2 - j > 1) {
+                for (int k = j; k < j2; k++) {
+                    mult[i][k] += word_mult * letter_multiplier(level.tiles[i][k]);
+                }
+            }
+            j = j2;
+        }
+    }
+    for (int j = 0; j < kGridSize; j++) {
+        for (int i = 0; i < kGridSize; i++) {
+            if (solution.grid[i][j] == kBlankVal) {
+                continue;
+            }
+            int i2 = i;
+            int word_mult = 1;
+            while (i2 < kGridSize && solution.grid[i2][j] != kBlankVal) {
+                word_mult *= word_multiplier(level.tiles[i2][j]);
+                i2++;
+            }
+            if (i2 - i > 1) {
+                for (int k = i; k < i2; k++) {
+                    mult[k][j] += word_mult * letter_multiplier(level.tiles[k][j]);
+                }
+            }
+            i = i2;
+        }
+    }
+    int score = 0;
+    std::vector<int> mult_set;
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            const int grid_val = solution.grid[i][j];
+            if (grid_val == kBlankVal) {
+                continue;
+            }
+            if (grid_val == kStarVal) {
+                mult_set.push_back(mult[i][j]);
+                continue;
+            }
+            score += points[grid_val] * mult[i][j];
+        }
+    }
+    std::vector<int> point_set;
+    for (int i = 0; i < (int) remaining_letter_counts.size(); i++) {
+        if (i >= (int) points.size()) {
+            std::cout << remaining_letter_counts.size() << ' ' << points.size() << std::endl;
+            assert(false);
+        }
+        for (int count = 0; count < remaining_letter_counts[i]; count++) {
+            point_set.push_back(points[i]);
+        }
+    }
+
+    assert(point_set.size() == mult_set.size());
+
+    std::sort(mult_set.rbegin(), mult_set.rend());
+    std::sort(point_set.rbegin(), point_set.rend());
+
+    for (int i = 0; i < (int) mult_set.size(); i++) {
+        score += mult_set[i] * point_set[i];
+    }
+    return score;
+}
+
 int get_score(const Level& level, const std::vector<int>& points, const Solution& solution) {
     std::vector<Segment> segments = extract_segments(level, solution);
     int score = 0;
@@ -468,7 +545,8 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     std::vector<int> row_choices(kGridSize, 0);
     std::vector<int> col_choices(kGridSize, 0);
 
-    std::vector<int> letter_count(30, 0);
+    // 26 + blank + starval
+    std::vector<int> letter_count(28, 0);
     for (int letter : level.letters) {
         letter_count[letter]++;
     }
@@ -571,8 +649,15 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         rollback(level);
     };
 
+    int upper_bound_score = get_optimistic_score(level, points, solution, letter_count);
+    std::cout << "Upper bound on score: " << upper_bound_score << std::endl;
+
     auto search = [&](auto& search) -> bool {
         if (!is_connected(solution)) {
+            return false;
+        }
+        int optimistic_score = get_optimistic_score(level, points, solution, letter_count);
+        if (optimistic_score <= best_score) {
             return false;
         }
 
