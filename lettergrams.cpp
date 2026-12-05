@@ -420,12 +420,12 @@ int get_optimistic_score(const Level& level, const std::vector<int>& points, con
         }
     }
 
-    assert(point_set.size() == mult_set.size());
+    assert(point_set.size() <= mult_set.size());
 
     std::sort(mult_set.rbegin(), mult_set.rend());
     std::sort(point_set.rbegin(), point_set.rend());
 
-    for (int i = 0; i < (int) mult_set.size(); i++) {
+    for (int i = 0; i < (int) point_set.size(); i++) {
         score += mult_set[i] * point_set[i];
     }
     return score;
@@ -653,18 +653,10 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     std::cout << "Upper bound on score: " << upper_bound_score << std::endl;
 
     auto search = [&](auto& search) -> bool {
-        if (!is_connected(solution)) {
-            return false;
-        }
-        int optimistic_score = get_optimistic_score(level, points, solution, letter_count);
-        if (optimistic_score <= best_score) {
-            return false;
-        }
-
         // For each row and column, count how many possible valid rows.
         // Pick the row / column with the fewest possible options remaining
         // If one has zero options remaining, backtrack.
-        
+
         int best_idx = -1;
         int best_cnt = INT_MAX;
         bool is_row = true;
@@ -718,19 +710,41 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             return false;
         }
 
-        bool found = false;
-
-        (is_row ? row_decided : col_decided)[best_idx] = true;
+        std::vector<std::pair<int, Row>> sorted_rows;
         for (const Row& row : valid_rows) {
             if (!is_consistent(best_idx, is_row, row)) {
                 continue;
             }
-            int level = letter_stack.size();
+            int stack_size = letter_stack.size();
             place(best_idx, is_row, row);
+            DEFER({
+                unplace(best_idx, is_row, stack_size);
+            });
+            if (!is_connected(solution)) {
+                continue;
+            }
+            int optimistic_score = get_optimistic_score(level, points, solution, letter_count);
+            if (optimistic_score <= best_score) {
+                continue;
+            }
+            sorted_rows.push_back({optimistic_score, row});
+        }
+        std::sort(sorted_rows.begin(), sorted_rows.end(), [&](const std::pair<int, Row>& a, const std::pair<int, Row>& b) -> bool {
+            return a.first > b.first;
+        });
+
+        bool found = false;
+
+        (is_row ? row_decided : col_decided)[best_idx] = true;
+        for (const auto& [_, row] : sorted_rows) {
+            int stack_size = letter_stack.size();
+            place(best_idx, is_row, row);
+            DEFER({
+                unplace(best_idx, is_row, stack_size);
+            });
             if (search(search)) {
                 found = true;
             }
-            unplace(best_idx, is_row, level);
         }
         (is_row ? row_decided : col_decided)[best_idx] = false;
 
