@@ -354,8 +354,15 @@ bool is_valid(const Level& level, const std::vector<std::string>& dictionary, co
     return true;
 }
 
+std::vector<std::vector<int>> mult(kGridSize, std::vector<int>(kGridSize, 0));
+
 int get_optimistic_score(const Level& level, const std::vector<int>& points, const Solution& solution, const std::vector<int>& remaining_letter_counts) {
-    std::vector<std::vector<int>> mult(kGridSize, std::vector<int>(kGridSize, 0));
+
+    for (int i = 0; i < kGridSize; i++) {
+        for (int j = 0; j < kGridSize; j++) {
+            mult[i][j] = 0;
+        }
+    }
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
             if (solution.grid[i][j] == kBlankVal) {
@@ -422,8 +429,8 @@ int get_optimistic_score(const Level& level, const std::vector<int>& points, con
 
     assert(point_set.size() <= mult_set.size());
 
-    std::sort(mult_set.rbegin(), mult_set.rend());
-    std::sort(point_set.rbegin(), point_set.rend());
+    std::partial_sort(mult_set.begin(), mult_set.begin() + point_set.size(), mult_set.end(), std::greater<int>());
+    std::sort(point_set.begin(), point_set.end(), std::greater<int>());
 
     for (int i = 0; i < (int) point_set.size(); i++) {
         score += mult_set[i] * point_set[i];
@@ -672,7 +679,13 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     int upper_bound_score = get_optimistic_score(level, points, solution, letter_count);
     std::cout << "Upper bound on score: " << upper_bound_score << std::endl;
 
+    int counter = 0;
+
     auto search = [&](auto& search) -> bool {
+        if (++counter % 1000 == 0) {
+            std::cout << "Searching...\n" << solution << "Best score found: " << best_score << "\n" << std::endl;
+        }
+
         // For each row and column, count how many possible valid rows.
         // Pick the row / column with the fewest possible options remaining
         // If one has zero options remaining, backtrack.
@@ -802,6 +815,7 @@ void solve_level(std::string levelPath) {
         std::cout << "Solution is invalid!\n";
         return;
     }
+    std::cout << "Solution:\n" << solution;
     std::cout << "Score: " << get_score(level, points, solution) << '\n';
 }
 
