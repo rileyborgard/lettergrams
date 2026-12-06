@@ -208,6 +208,19 @@ int dy[4] = {0, -1, 0, 1};
 struct Solution {
     // 0-26 if letter, kBlankVal if left blank
     std::vector<std::vector<int>> grid;
+
+    Solution(std::vector<std::vector<int>> grid) : grid(std::move(grid)) {}
+    Solution(const std::vector<std::string>& strings) {
+        grid.assign(kGridSize, std::vector<int>(kGridSize, kBlankVal));
+        for (int i = 0; i < kGridSize; i++) {
+            for (int j = 0; j < kGridSize; j++) {
+                char ch = strings[i][j];
+                int grid_val = (ch >= 'A' && ch <= 'Z' ? ch - 'A' : ch == '_' ? kBlankVal : ch == '*' ? kStarVal : -1);
+                assert(grid_val != -1);
+                grid[i][j] = grid_val;
+            }
+        }
+    }
 };
 
 std::ostream& operator<<(std::ostream& out, const Solution& solution) {
@@ -312,7 +325,7 @@ bool is_connected(const Solution& solution) {
 
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
-            if (solution.grid[i][j] == kBlankVal || vis[i][j] == iter) continue;
+            if (solution.grid[i][j] == kBlankVal || solution.grid[i][j] == kStarVal || vis[i][j] == iter) continue;
             components++;
             std::queue<std::pair<int, int>> Q;
             vis[i][j] = iter;
@@ -418,10 +431,6 @@ int get_optimistic_score(const Level& level, const std::vector<int>& points, con
     }
     std::vector<int> point_set;
     for (int i = 0; i < (int) remaining_letter_counts.size(); i++) {
-        if (i >= (int) points.size()) {
-            std::cout << remaining_letter_counts.size() << ' ' << points.size() << std::endl;
-            assert(false);
-        }
         for (int count = 0; count < remaining_letter_counts[i]; count++) {
             point_set.push_back(points[i]);
         }
@@ -462,6 +471,14 @@ struct Row {
         return letters < o_letters;
     }
 };
+
+std::ostream& operator<<(std::ostream& out, const Row& row) {
+    for (int i = 0; i < (int) row.letters.size(); i++) {
+        char ch = row.letters[i];
+        out << (char) (ch < 26 ? ('A' + ch) : ch == kBlankVal ? '_' : ch == kStarVal ? '*' : '?') << ' ';
+    }
+    return out;
+}
 
 std::vector<Row> get_valid_rows(const Level& level, const std::vector<std::string>& dictionary) {
 
@@ -539,10 +556,10 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
     // Maintain current state of the search
     Solution solution{
-        .grid = std::vector<std::vector<int>>(kGridSize, std::vector<int>(kGridSize, kStarVal))
+        std::vector<std::vector<int>>(kGridSize, std::vector<int>(kGridSize, kStarVal))
     };
 
-    Solution best_solution;
+    Solution best_solution = solution;
     int best_score = -1;
 
     std::vector<bool> placed(level.letters.size(), false);
