@@ -254,7 +254,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
                 sorted_rows.push_back({optimistic_score, row});
             }
         }
-        std::sort(sorted_rows.begin(), sorted_rows.end(), [&](const std::pair<int, Row>& a, const std::pair<int, Row>& b) -> bool {
+        std::stable_sort(sorted_rows.begin(), sorted_rows.end(), [&](const std::pair<int, Row>& a, const std::pair<int, Row>& b) -> bool {
             return a.first > b.first;
         });
 
