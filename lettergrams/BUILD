@@ -10,15 +10,22 @@ cc_library(
 cc_library(
     name = "tile",
     hdrs = ["tile.h"],
+    srcs = ["tile.cc"],
 )
 
 cc_library(
     name = "level",
     hdrs = ["level.h"],
+    srcs = ["level.cc"],
     deps = [
         ":tile",
         ":constants"
     ],
+)
+
+cc_library(
+    name = "letter_tracker",
+    hdrs = ["letter_tracker.h"],
 )
 
 cc_binary(
@@ -32,5 +39,6 @@ cc_binary(
     deps = [
         ":level",
         ":tile",
+        ":letter_tracker",
     ],
 )

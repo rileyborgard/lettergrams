@@ -16,6 +16,7 @@
 #include "lettergrams/constants.h"
 #include "lettergrams/tile.h"
 #include "lettergrams/level.h"
+#include "lettergrams/letter_tracker.h"
 
 // Defer callback
 template <typename F>
@@ -384,12 +385,10 @@ std::ostream& operator<<(std::ostream& out, const Row& row) {
 std::vector<Row> get_valid_rows(const Level& level, const std::vector<std::string>& dictionary) {
 
     std::vector<int> combination(kGridSize, 0);
-
     std::vector<int> letter_count = get_letter_hist(level);
-
     std::vector<Row> ans;
-
     std::string word;
+
     while (true) {
         bool valid = true;
 
@@ -470,33 +469,14 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     }
     letter_count[kBlankVal] = kGridSize * kGridSize - (int) level.letters.size();
 
-    std::vector<int> letter_stack;
-    auto push_letter = [&](int letter) -> bool {
-        if (letter_count[letter] == 0) {
-            return false;
-        }
-        letter_count[letter]--;
-        letter_stack.push_back(letter);
-        return true;
-    };
-    auto rollback = [&](int level) -> void {
-        assert((int) letter_stack.size() >= level);
-        while ((int) letter_stack.size() > level) {
-            int top = letter_stack.back();
-            letter_stack.pop_back();
-            letter_count[top]++;
-        }
-    };
+    LetterTracker tracker(letter_count);
 
     auto is_row_consistent = [&](int i, const Row& row) -> bool {
-        const int level = letter_stack.size();
-        DEFER({
-            rollback(level);
-        });
+        LetterTracker::Handle handle(tracker);
         for (int j = 0; j < kGridSize; j++) {
             const int grid_val = solution.grid[i][j];
             if (grid_val == kStarVal) {
-                if (!push_letter(row.letters[j])) {
+                if (!handle.push_letter(row.letters[j])) {
                     return false;
                 }
             } else if (grid_val != row.letters[j]) {
@@ -506,14 +486,11 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         return true;
     };
     auto is_col_consistent = [&](int j, const Row& col) -> bool {
-        const int level = letter_stack.size();
-        DEFER({
-            rollback(level);
-        });
+        LetterTracker::Handle handle(tracker);
         for (int i = 0; i < kGridSize; i++) {
             const int grid_val = solution.grid[i][j];
             if (grid_val == kStarVal) {
-                if (!push_letter(col.letters[i])) {
+                if (!handle.push_letter(col.letters[i])) {
                     return false;
                 }
             } else if (grid_val != col.letters[i]) {
@@ -525,30 +502,30 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     auto is_consistent = [&](int idx, bool is_row, const Row& row) -> bool {
         return is_row ? is_row_consistent(idx, row) : is_col_consistent(idx, row);
     };
-    auto place_row = [&](int i, const Row& row) -> void {
+    auto place_row = [&](int i, const Row& row, LetterTracker::Handle& handle) -> void {
         for (int j = 0; j < kGridSize; j++) {
             int& grid_val = solution.grid[i][j];
             if (grid_val != kStarVal) {
                 continue;
             }
-            [[maybe_unused]] const bool ok = push_letter(row.letters[j]);
+            [[maybe_unused]] const bool ok = handle.push_letter(row.letters[j]);
             assert(ok);
             grid_val = row.letters[j];
         }
     };
-    auto place_col = [&](int j, const Row& col) -> void {
+    auto place_col = [&](int j, const Row& col, LetterTracker::Handle& handle) -> void {
         for (int i = 0; i < kGridSize; i++) {
             int& grid_val = solution.grid[i][j];
             if (grid_val != kStarVal) {
                 continue;
             }
-            [[maybe_unused]] const bool ok = push_letter(col.letters[i]);
+            [[maybe_unused]] const bool ok = handle.push_letter(col.letters[i]);
             assert(ok);
             grid_val = col.letters[i];
         }
     };
-    auto place = [&](int idx, bool is_row, const Row& row) -> void {
-        is_row ? place_row(idx, row) : place_col(idx, row);
+    auto place = [&](int idx, bool is_row, const Row& row, LetterTracker::Handle& handle) -> void {
+        is_row ? place_row(idx, row, handle) : place_col(idx, row, handle);
     };
     auto unplace_row = [&](int i) -> void {
         for (int j = 0; j < kGridSize; j++) {
@@ -564,32 +541,31 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             }
         }
     };
-    auto unplace = [&](int idx, bool is_row, int level) -> void {
+    auto unplace = [&](int idx, bool is_row) -> void {
         is_row ? unplace_row(idx) : unplace_col(idx);
-        rollback(level);
     };
 
     auto should_explore = [&](int idx, bool is_row, const Row& row, int& optimistic_score) -> bool {
         if (!is_consistent(idx, is_row, row)) {
             return false;
         }
-        int stack_size = letter_stack.size();
-        place(idx, is_row, row);
+        LetterTracker::Handle handle(tracker);
+        place(idx, is_row, row, handle);
         DEFER({
-            unplace(idx, is_row, stack_size);
+            unplace(idx, is_row);
         });
 
         if (!is_connected(solution)) {
             return false;
         }
-        optimistic_score = get_optimistic_score(level, points, solution, letter_count);
+        optimistic_score = get_optimistic_score(level, points, solution, tracker.count());
         if (optimistic_score <= best_score) {
             return false;
         }
         return true;
     };
 
-    int upper_bound_score = get_optimistic_score(level, points, solution, letter_count);
+    int upper_bound_score = get_optimistic_score(level, points, solution, tracker.count());
     std::cout << "Upper bound on score: " << upper_bound_score << std::endl;
 
     int counter = 0;
@@ -670,10 +646,10 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
         (is_row ? row_decided : col_decided)[best_idx] = true;
         for (const auto& [_, row] : sorted_rows) {
-            int stack_size = letter_stack.size();
-            place(best_idx, is_row, row);
+            LetterTracker::Handle handle(tracker);
+            place(best_idx, is_row, row, handle);
             DEFER({
-                unplace(best_idx, is_row, stack_size);
+                unplace(best_idx, is_row);
             });
             if (search(search)) {
                 found = true;
