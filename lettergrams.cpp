@@ -235,6 +235,21 @@ std::ostream& operator<<(std::ostream& out, const Solution& solution) {
     return out;
 }
 
+std::ostream& operator<<(std::ostream& out, const std::vector<Solution>& solutions) {
+    for (int i = 0; i < kGridSize; i++) {
+        for (int s = 0; s < (int) solutions.size(); s++) {
+            for (int j = 0; j < kGridSize; j++) {
+                int val = solutions[s].grid[i][j];
+                char c = (val >= 0 && val < 26 ? 'A' + val : val == kStarVal ? '*' : '_');
+                out << c << ' ';
+            }
+            out << "    ";
+        }
+        out << '\n';
+    }
+    return out;
+}
+
 bool in_bounds(int x, int y) {
     return 0 <= x && x < kGridSize && 0 <= y && y < kGridSize;
 }
@@ -699,14 +714,13 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     int counter = 0;
 
     auto search = [&](auto& search) -> bool {
-        if (++counter % 1000 == 0) {
-            std::cout << "Searching...\n" << solution << "Best score found: " << best_score << "\n" << std::endl;
+        if (++counter % 100 == 0) {
+            std::cout << std::vector<Solution>{best_solution, solution} << "Best score found: " << best_score << "\n" << std::endl;
         }
 
         // For each row and column, count how many possible valid rows.
         // Pick the row / column with the fewest possible options remaining
         // If one has zero options remaining, backtrack.
-
         int best_idx = -1;
         int best_cnt = INT_MAX;
         bool is_row = true;
@@ -796,10 +810,10 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     return best_solution;
 }
 
-void solve_level(std::string levelPath) {
+void solve_level(std::string level_path) {
     std::vector<int> points = get_points();
 
-    Level level = read_level(levelPath);
+    Level level = read_level(level_path);
     std::cout << level << '\n';
 
     std::vector<std::string> dictionary = read_dictionary();
