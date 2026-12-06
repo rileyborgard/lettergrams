@@ -1,3 +1,5 @@
 build --lockfile_mode=off
 build --compilation_mode=opt
 build --cxxopt="-fmax-errors=10"
+build --cxxopt="-Wall"
+build --cxxopt="-Werror"

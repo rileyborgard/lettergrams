@@ -8,9 +8,10 @@
 
 namespace {
 
-int dx[4] = {-1, 0, 1, 0};
-int dy[4] = {0, -1, 0, 1};
+constexpr static int dx[4] = {-1, 0, 1, 0};
+constexpr static int dy[4] = {0, -1, 0, 1};
 
+// TODO: Move mutable globals
 std::vector<std::vector<int64_t>> vis(kGridSize, std::vector<int64_t>(kGridSize, 0));
 int64_t iter = 0;
 

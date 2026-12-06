@@ -50,6 +50,16 @@ cc_library(
     deps = [":level"],
 )
 
+cc_library(
+    name = "solution_builder",
+    hdrs = ["solution_builder.h"],
+    deps = [
+        ":constants",
+        ":solution",
+        ":level",
+    ],
+)
+
 cc_binary(
     name = "solver",
     srcs = ["solver.cc"],

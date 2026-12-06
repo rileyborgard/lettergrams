@@ -15,6 +15,10 @@ public:
     int operator()(int i, int j) const { return grid_(i, j); }
     int& operator()(int i, int j) { return grid_(i, j); }
 
+    GridLine<int> row(int i) { return grid_.row(i); }
+    GridLine<int> col(int j) { return grid_.col(j); }
+    std::vector<GridLine<int>> lines() { return grid_.lines(); }
+
     friend std::ostream& operator<<(std::ostream& out, const Solution& solution);
 
     // Print multiple solutions side-by-side

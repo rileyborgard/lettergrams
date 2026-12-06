@@ -22,7 +22,7 @@ std::vector<int> read_points() {
     return points;
 }
 
-}
+}  // namespace
 
 std::ostream& operator<<(std::ostream& out, const Level& level) {
     for (int i = 0; i < kGridSize; i++) {
@@ -42,7 +42,7 @@ std::ostream& operator<<(std::ostream& out, const Level& level) {
 
 Level read_level(const std::filesystem::path& path) {
     Level level;
-    // TODO: Combine points.txt with the level
+    // TODO: Combine points.txt with the level?
     level.points = read_points();
     std::ifstream in(path);
     std::string line;

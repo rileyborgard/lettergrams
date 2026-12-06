@@ -147,88 +147,48 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
     LetterTracker tracker(letter_count);
 
-    auto is_row_consistent = [&](int i, const Row& row) -> bool {
+    auto is_consistent = [&](GridLine<int> line, const Row& row) -> bool {
         LetterTracker::Handle handle(tracker);
-        for (int j = 0; j < kGridSize; j++) {
-            const int grid_val = solution(i, j);
-            if (grid_val == kStarVal) {
-                if (!handle.claim(row.letters[j])) {
+        GridLine<int>::iterator it = line.begin();
+        for (int i = 0; i < kGridSize; i++, it++) {
+            if (*it == kStarVal) {
+                if (!handle.claim(row.letters[i])) {
                     return false;
                 }
-            } else if (grid_val != row.letters[j]) {
+            } else if (*it != row.letters[i]) {
                 return false;
             }
         }
         return true;
     };
-    auto is_col_consistent = [&](int j, const Row& col) -> bool {
-        LetterTracker::Handle handle(tracker);
-        for (int i = 0; i < kGridSize; i++) {
-            const int grid_val = solution(i, j);
-            if (grid_val == kStarVal) {
-                if (!handle.claim(col.letters[i])) {
-                    return false;
-                }
-            } else if (grid_val != col.letters[i]) {
-                return false;
-            }
-        }
-        return true;
-    };
-    auto is_consistent = [&](int idx, bool is_row, const Row& row) -> bool {
-        return is_row ? is_row_consistent(idx, row) : is_col_consistent(idx, row);
-    };
-    auto place_row = [&](int i, const Row& row, LetterTracker::Handle& handle) -> void {
-        for (int j = 0; j < kGridSize; j++) {
-            int& grid_val = solution(i, j);
-            if (grid_val != kStarVal) {
+    auto place = [&](GridLine<int> line, const Row& row, LetterTracker::Handle& handle) -> void {
+        GridLine<int>::iterator it = line.begin();
+        for (int i = 0; i < kGridSize; i++, it++) {
+            if (*it != kStarVal) {
                 continue;
             }
-            [[maybe_unused]] const bool ok = handle.claim(row.letters[j]);
+            [[maybe_unused]] const bool ok = handle.claim(row.letters[i]);
             assert(ok);
-            grid_val = row.letters[j];
+            *it = row.letters[i];
         }
     };
-    auto place_col = [&](int j, const Row& col, LetterTracker::Handle& handle) -> void {
-        for (int i = 0; i < kGridSize; i++) {
-            int& grid_val = solution(i, j);
-            if (grid_val != kStarVal) {
-                continue;
-            }
-            [[maybe_unused]] const bool ok = handle.claim(col.letters[i]);
-            assert(ok);
-            grid_val = col.letters[i];
-        }
-    };
-    auto place = [&](int idx, bool is_row, const Row& row, LetterTracker::Handle& handle) -> void {
-        is_row ? place_row(idx, row, handle) : place_col(idx, row, handle);
-    };
-    auto unplace_row = [&](int i) -> void {
-        for (int j = 0; j < kGridSize; j++) {
-            if (!col_decided[j]) {
-                solution(i, j) = kStarVal;
+    auto unplace = [&](GridLine<int> line) -> void {
+        GridLine<int>::iterator it = line.begin();
+        for (int i = 0; i < kGridSize; i++, it++) {
+            if (!(line.type() == LineType::kCol ? row_decided : col_decided)[i]) {
+                *it = kStarVal;
             }
         }
-    };
-    auto unplace_col = [&](int j) -> void {
-        for (int i = 0; i < kGridSize; i++) {
-            if (!row_decided[i]) {
-                solution(i, j) = kStarVal;
-            }
-        }
-    };
-    auto unplace = [&](int idx, bool is_row) -> void {
-        is_row ? unplace_row(idx) : unplace_col(idx);
     };
 
-    auto should_explore = [&](int idx, bool is_row, const Row& row, int& optimistic_score) -> bool {
-        if (!is_consistent(idx, is_row, row)) {
+    auto should_explore = [&](GridLine<int> line, const Row& row, int& optimistic_score) -> bool {
+        if (!is_consistent(line, row)) {
             return false;
         }
         LetterTracker::Handle handle(tracker);
-        place(idx, is_row, row, handle);
+        place(line, row, handle);
         DEFER({
-            unplace(idx, is_row);
+            unplace(line);
         });
 
         if (!solution.is_connected()) {
@@ -254,16 +214,17 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         // For each row and column, count how many possible valid rows.
         // Pick the row / column with the fewest possible options remaining
         // If one has zero options remaining, backtrack.
-        int best_idx = -1;
         int best_cnt = INT_MAX;
-        bool is_row = true;
+        std::optional<GridLine<int>> best_line = std::nullopt;
+        int best_idx = -1;
         int optimistic_score = 0;
 
         row_choices.assign(kGridSize, 0);
         for (int i = 0; i < kGridSize; i++) {
             if (row_decided[i]) continue;
+            GridLine<int> line = solution.row(i);
             for (const Row& row : valid_rows) {
-                if (should_explore(i, true, row, optimistic_score)) {
+                if (should_explore(line, row, optimistic_score)) {
                     row_choices[i]++;
                 }
             }
@@ -271,17 +232,18 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
                 return false;
             }
             if (row_choices[i] < best_cnt) {
+                best_line.emplace(line);
                 best_idx = i;
                 best_cnt = row_choices[i];
-                is_row = true;
             }
         }
 
         col_choices.assign(kGridSize, 0);
         for (int j = 0; j < kGridSize; j++) {
             if (col_decided[j]) continue;
+            GridLine<int> line = solution.col(j);
             for (const Row& row : valid_rows) {
-                if (should_explore(j, false, row, optimistic_score)) {
+                if (should_explore(line, row, optimistic_score)) {
                     col_choices[j]++;
                 }
             }
@@ -289,13 +251,13 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
                 return false;
             }
             if (col_choices[j] < best_cnt) {
+                best_line.emplace(line);
                 best_idx = j;
                 best_cnt = col_choices[j];
-                is_row = false;
             }
         }
 
-        if (best_idx == -1) {
+        if (!best_line) {
             // All decided
             const int score = get_score(level, solution);
             if (score > best_score) {
@@ -306,10 +268,11 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             }
             return false;
         }
+        assert(best_idx != -1);
 
         std::vector<std::pair<int, Row>> sorted_rows;
         for (const Row& row : valid_rows) {
-            if (should_explore(best_idx, is_row, row, optimistic_score)) {
+            if (should_explore(*best_line, row, optimistic_score)) {
                 sorted_rows.push_back({optimistic_score, row});
             }
         }
@@ -319,18 +282,18 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
         bool found = false;
 
-        (is_row ? row_decided : col_decided)[best_idx] = true;
+        (best_line->type() == LineType::kRow ? row_decided : col_decided)[best_idx] = true;
         for (const auto& [_, row] : sorted_rows) {
             LetterTracker::Handle handle(tracker);
-            place(best_idx, is_row, row, handle);
+            place(*best_line, row, handle);
             DEFER({
-                unplace(best_idx, is_row);
+                unplace(*best_line);
             });
             if (search(search)) {
                 found = true;
             }
         }
-        (is_row ? row_decided : col_decided)[best_idx] = false;
+        (best_line->type() == LineType::kRow ? row_decided : col_decided)[best_idx] = false;
 
         return found;
     };
