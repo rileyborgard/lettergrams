@@ -133,23 +133,19 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
     std::vector<bool> placed(level.letters.size(), false);
 
-    std::vector<int> row_decided(kGridSize, 0);
-    std::vector<int> col_decided(kGridSize, 0);
-    std::vector<int> row_choices(kGridSize, 0);
-    std::vector<int> col_choices(kGridSize, 0);
+    std::vector<GridLine<int>> grid_lines = solution.lines();
+    std::vector<int> decided(grid_lines.size(), 0);
+    std::vector<int> choices(grid_lines.size(), 0);
 
-    // 26 + blank + starval
-    std::vector<int> letter_count(28, 0);
-    for (int letter : level.letters) {
-        letter_count[letter]++;
-    }
+    std::vector<int> letter_count = get_letter_hist(level);
+    letter_count.resize(28);
     letter_count[kBlankVal] = kGridSize * kGridSize - (int) level.letters.size();
 
     LetterTracker tracker(letter_count);
 
-    auto is_consistent = [&](GridLine<int> line, const Row& row) -> bool {
+    auto is_consistent = [&](int line, const Row& row) -> bool {
         LetterTracker::Handle handle(tracker);
-        GridLine<int>::iterator it = line.begin();
+        GridLine<int>::iterator it = grid_lines[line].begin();
         for (int i = 0; i < kGridSize; i++, it++) {
             if (*it == kStarVal) {
                 if (!handle.claim(row.letters[i])) {
@@ -161,34 +157,37 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         }
         return true;
     };
-    auto place = [&](GridLine<int> line, const Row& row, LetterTracker::Handle& handle) -> void {
-        GridLine<int>::iterator it = line.begin();
+    auto place = [&](int line, const Row& row, LetterTracker::Handle& handle) -> int {
+        GridLine<int>::iterator it = grid_lines[line].begin();
+        int mask = 0;
         for (int i = 0; i < kGridSize; i++, it++) {
             if (*it != kStarVal) {
                 continue;
             }
             [[maybe_unused]] const bool ok = handle.claim(row.letters[i]);
             assert(ok);
+            mask |= (1 << i);
             *it = row.letters[i];
         }
+        return mask;
     };
-    auto unplace = [&](GridLine<int> line) -> void {
-        GridLine<int>::iterator it = line.begin();
+    auto unplace = [&](int line, int mask) -> void {
+        GridLine<int>::iterator it = grid_lines[line].begin();
         for (int i = 0; i < kGridSize; i++, it++) {
-            if (!(line.type() == LineType::kCol ? row_decided : col_decided)[i]) {
+            if (mask >> i & 1) {
                 *it = kStarVal;
             }
         }
     };
 
-    auto should_explore = [&](GridLine<int> line, const Row& row, int& optimistic_score) -> bool {
+    auto should_explore = [&](int line, const Row& row, int& optimistic_score) -> bool {
         if (!is_consistent(line, row)) {
             return false;
         }
         LetterTracker::Handle handle(tracker);
-        place(line, row, handle);
+        int mask = place(line, row, handle);
         DEFER({
-            unplace(line);
+            unplace(line, mask);
         });
 
         if (!solution.is_connected()) {
@@ -215,49 +214,29 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         // Pick the row / column with the fewest possible options remaining
         // If one has zero options remaining, backtrack.
         int best_cnt = INT_MAX;
-        std::optional<GridLine<int>> best_line = std::nullopt;
-        int best_idx = -1;
+        int best_line = -1;
         int optimistic_score = 0;
 
-        row_choices.assign(kGridSize, 0);
-        for (int i = 0; i < kGridSize; i++) {
-            if (row_decided[i]) continue;
-            GridLine<int> line = solution.row(i);
+        std::fill(choices.begin(), choices.end(), 0);
+        for (int line = 0; line < (int) grid_lines.size(); line++) {
+            if (decided[line]) {
+                continue;
+            }
             for (const Row& row : valid_rows) {
                 if (should_explore(line, row, optimistic_score)) {
-                    row_choices[i]++;
+                    choices[line]++;
                 }
             }
-            if (row_choices[i] == 0) {
+            if (choices[line] == 0) {
                 return false;
             }
-            if (row_choices[i] < best_cnt) {
-                best_line.emplace(line);
-                best_idx = i;
-                best_cnt = row_choices[i];
+            if (choices[line] < best_cnt) {
+                best_line = line;
+                best_cnt = choices[line];
             }
         }
 
-        col_choices.assign(kGridSize, 0);
-        for (int j = 0; j < kGridSize; j++) {
-            if (col_decided[j]) continue;
-            GridLine<int> line = solution.col(j);
-            for (const Row& row : valid_rows) {
-                if (should_explore(line, row, optimistic_score)) {
-                    col_choices[j]++;
-                }
-            }
-            if (col_choices[j] == 0) {
-                return false;
-            }
-            if (col_choices[j] < best_cnt) {
-                best_line.emplace(line);
-                best_idx = j;
-                best_cnt = col_choices[j];
-            }
-        }
-
-        if (!best_line) {
+        if (best_line == -1) {
             // All decided
             const int score = get_score(level, solution);
             if (score > best_score) {
@@ -268,11 +247,10 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             }
             return false;
         }
-        assert(best_idx != -1);
 
         std::vector<std::pair<int, Row>> sorted_rows;
         for (const Row& row : valid_rows) {
-            if (should_explore(*best_line, row, optimistic_score)) {
+            if (should_explore(best_line, row, optimistic_score)) {
                 sorted_rows.push_back({optimistic_score, row});
             }
         }
@@ -282,18 +260,18 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
         bool found = false;
 
-        (best_line->type() == LineType::kRow ? row_decided : col_decided)[best_idx] = true;
+        decided[best_line] = true;
         for (const auto& [_, row] : sorted_rows) {
             LetterTracker::Handle handle(tracker);
-            place(*best_line, row, handle);
+            int mask = place(best_line, row, handle);
             DEFER({
-                unplace(*best_line);
+                unplace(best_line, mask);
             });
             if (search(search)) {
                 found = true;
             }
         }
-        (best_line->type() == LineType::kRow ? row_decided : col_decided)[best_idx] = false;
+        decided[best_line] = false;
 
         return found;
     };
