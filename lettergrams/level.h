@@ -12,6 +12,7 @@
 struct Level {
     std::vector<std::vector<Tile>> tiles;
     std::vector<int> letters;
+    std::vector<int> points;
 };
 
 std::ostream& operator<<(std::ostream& out, const Level& level);

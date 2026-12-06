@@ -2,6 +2,28 @@
 #include "lettergrams/level.h"
 #include <fstream>
 
+namespace {
+
+std::vector<int> read_points() {
+    std::vector<int> points(28, 0);
+    std::ifstream in(kPointsPath);
+    std::string line;
+    while (getline(in, line)) {
+        std::stringstream ss(line);
+        int val;
+        ss >> val;
+        std::string letter;
+        while (ss >> letter) {
+            assert(letter.length() == 1);
+            assert(letter[0] >= 'A' && letter[0] <= 'Z');
+            points[letter[0] - 'A'] = val;
+        }
+    }
+    return points;
+}
+
+}
+
 std::ostream& operator<<(std::ostream& out, const Level& level) {
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
@@ -20,6 +42,8 @@ std::ostream& operator<<(std::ostream& out, const Level& level) {
 
 Level read_level(const std::filesystem::path& path) {
     Level level;
+    // TODO: Combine points.txt with the level
+    level.points = read_points();
     std::ifstream in(path);
     std::string line;
     level.tiles.assign(kGridSize, std::vector<Tile>(kGridSize, Tile::kBlank));

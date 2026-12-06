@@ -28,6 +28,20 @@ cc_library(
     hdrs = ["letter_tracker.h"],
 )
 
+cc_library(
+    name = "solution",
+    hdrs = ["solution.h"],
+    srcs = ["solution.cc"],
+    deps = [":constants"],
+)
+
+cc_library(
+    name = "dictionary",
+    hdrs = ["dictionary.h"],
+    srcs = ["dictionary.cc"],
+    deps = [":level"],
+)
+
 cc_binary(
     name = "solver",
     srcs = ["solver.cc"],
@@ -40,5 +54,7 @@ cc_binary(
         ":level",
         ":tile",
         ":letter_tracker",
+        ":solution",
+        ":dictionary",
     ],
 )
