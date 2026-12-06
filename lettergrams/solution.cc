@@ -19,17 +19,6 @@ int64_t iter = 0;
 
 Solution::Solution() : grid_(Grid<int>(kGridSize, kGridSize, kStarVal)) {}
 
-Solution::Solution(const std::vector<std::string>& strings) : grid_(Grid<int>(kGridSize, kGridSize, kStarVal)) {
-    for (int i = 0; i < kGridSize; i++) {
-        for (int j = 0; j < kGridSize; j++) {
-            char ch = strings[i][j];
-            int grid_val = (ch >= 'A' && ch <= 'Z' ? ch - 'A' : ch == '_' ? kBlankVal : ch == '*' ? kStarVal : -1);
-            assert(grid_val != -1);
-            grid_(i, j) = grid_val;
-        }
-    }
-}
-
 bool Solution::is_connected() const {
     // Check exactly one connected component
     int components = 0;

@@ -15,6 +15,8 @@ struct Level {
     std::vector<int> points;
 };
 
+std::vector<int> get_letter_hist(const Level& level);
+
 std::ostream& operator<<(std::ostream& out, const Level& level);
 
 Level read_level(const std::filesystem::path& path);

@@ -18,24 +18,8 @@
 #include "lettergrams/level.h"
 #include "lettergrams/letter_tracker.h"
 #include "lettergrams/solution.h"
+#include "lettergrams/solution_builder.h"
 #include "lettergrams/dictionary.h"
-
-// Defer callback
-template <typename F>
-struct Defer {
-    F callback;
-    Defer(F&& f) : callback(std::forward<F>(f)) {}
-    ~Defer() { callback(); }
-};
-
-template <typename F>
-Defer<F> make_defer(F&& f) {
-    return Defer<F>(std::forward<F>(f));
-}
-
-#define DEFER_CONCAT_INNER(x, y) x##y
-#define DEFER_CONCAT(x, y) DEFER_CONCAT_INNER(x, y)
-#define DEFER(code) auto DEFER_CONCAT(_defer_, __COUNTER__) = make_defer([&]() { code; })
 
 std::vector<std::vector<int>> mult(kGridSize, std::vector<int>(kGridSize, 0));
 
@@ -125,90 +109,39 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     std::vector<Row> valid_rows = get_valid_rows(level, dictionary);
     std::cout << "Number of valid rows: " << valid_rows.size() << '\n';
 
-    // Maintain current state of the search
-    Solution solution{};
-
-    Solution best_solution = solution;
+    Solution best_solution{};
     int best_score = -1;
 
-    std::vector<bool> placed(level.letters.size(), false);
-
-    std::vector<GridLine<int>> grid_lines = solution.lines();
+    std::vector<GridLine<int>> grid_lines = best_solution.lines();
     std::vector<int> decided(grid_lines.size(), 0);
     std::vector<int> choices(grid_lines.size(), 0);
 
-    std::vector<int> letter_count = get_letter_hist(level);
-    letter_count.resize(28);
-    letter_count[kBlankVal] = kGridSize * kGridSize - (int) level.letters.size();
-
-    LetterTracker tracker(letter_count);
-
-    auto is_consistent = [&](int line, const Row& row) -> bool {
-        LetterTracker::Handle handle(tracker);
-        GridLine<int>::iterator it = grid_lines[line].begin();
-        for (int i = 0; i < kGridSize; i++, it++) {
-            if (*it == kStarVal) {
-                if (!handle.claim(row.letters[i])) {
-                    return false;
-                }
-            } else if (*it != row.letters[i]) {
-                return false;
-            }
-        }
-        return true;
-    };
-    auto place = [&](int line, const Row& row, LetterTracker::Handle& handle) -> int {
-        GridLine<int>::iterator it = grid_lines[line].begin();
-        int mask = 0;
-        for (int i = 0; i < kGridSize; i++, it++) {
-            if (*it != kStarVal) {
-                continue;
-            }
-            [[maybe_unused]] const bool ok = handle.claim(row.letters[i]);
-            assert(ok);
-            mask |= (1 << i);
-            *it = row.letters[i];
-        }
-        return mask;
-    };
-    auto unplace = [&](int line, int mask) -> void {
-        GridLine<int>::iterator it = grid_lines[line].begin();
-        for (int i = 0; i < kGridSize; i++, it++) {
-            if (mask >> i & 1) {
-                *it = kStarVal;
-            }
-        }
-    };
+    SolutionBuilder builder(level);
 
     auto should_explore = [&](int line, const Row& row, int& optimistic_score) -> bool {
-        if (!is_consistent(line, row)) {
+        if (!builder.is_consistent(line, row)) {
             return false;
         }
-        LetterTracker::Handle handle(tracker);
-        int mask = place(line, row, handle);
-        DEFER({
-            unplace(line, mask);
-        });
-
-        if (!solution.is_connected()) {
+        SolutionBuilder::PlacementHandle placement(builder, line, row);
+        if (!builder.solution().is_connected()) {
             return false;
         }
-        optimistic_score = get_optimistic_score(level, solution, tracker.count());
+        optimistic_score = get_optimistic_score(level, builder.solution(), builder.tracker().count());
         if (optimistic_score <= best_score) {
             return false;
         }
         return true;
     };
 
-    int upper_bound_score = get_optimistic_score(level, solution, tracker.count());
+    int upper_bound_score = get_optimistic_score(level, builder.solution(), builder.tracker().count());
     std::cout << "Upper bound on score: " << upper_bound_score << std::endl;
 
-    int counter = 0;
+    // int counter = 0;
 
     auto search = [&](auto& search) -> bool {
-        if (++counter % 100 == 0) {
-            std::cout << std::vector<Solution>{best_solution, solution} << "Best score found: " << best_score << "\n" << std::endl;
-        }
+        // if (++counter < 30) {
+            std::cout << std::vector<Solution>{best_solution, builder.solution()} << "Best score found: " << best_score << "\n" << std::endl;
+        // }
 
         // For each row and column, count how many possible valid rows.
         // Pick the row / column with the fewest possible options remaining
@@ -238,11 +171,10 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
         if (best_line == -1) {
             // All decided
-            const int score = get_score(level, solution);
+            const int score = get_score(level, builder.solution());
             if (score > best_score) {
-                best_solution = solution;
+                best_solution = builder.solution();
                 best_score = score;
-                std::cout << solution << "Score: " << score << '\n' << std::endl;
                 return true;
             }
             return false;
@@ -262,11 +194,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
         decided[best_line] = true;
         for (const auto& [_, row] : sorted_rows) {
-            LetterTracker::Handle handle(tracker);
-            int mask = place(best_line, row, handle);
-            DEFER({
-                unplace(best_line, mask);
-            });
+            SolutionBuilder::PlacementHandle placement(builder, best_line, row);
             if (search(search)) {
                 found = true;
             }

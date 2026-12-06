@@ -1,5 +1,6 @@
 
 #include "lettergrams/dictionary.h"
+#include "lettergrams/letter_tracker.h"
 
 #include <algorithm>
 #include <fstream>
@@ -25,28 +26,17 @@ std::vector<std::string> read_dictionary(const std::filesystem::path& path) {
     return dictionary;
 }
 
-std::vector<int> get_letter_hist(const Level& level) {
-    std::vector<int> letter_count(26, 0);
-    for (int letter : level.letters) {
-        letter_count[letter]++;
-    }
-    return letter_count;
-}
-
 void filter_dictionary(const Level& level, std::vector<std::string>& dictionary) {
-    std::vector<int> letter_count = get_letter_hist(level);
+    LetterTracker tracker(get_letter_hist(level));
 
     dictionary.erase(std::remove_if(dictionary.begin(), dictionary.end(), [&](const std::string& word) -> bool {
-        bool valid = true;
+        LetterTracker::Handle handle(tracker);
         for (char c : word) {
-            if (--letter_count[c - 'A'] < 0) {
-                valid = false;
+            if (!handle.claim(c - 'A')) {
+                return false;
             }
         }
-        for (char c : word) {
-            ++letter_count[c - 'A'];
-        }
-        return !valid;
+        return true;
     }), dictionary.end());
 }
 

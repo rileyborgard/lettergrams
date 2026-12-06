@@ -18,8 +18,6 @@ struct Row {
 
 std::vector<std::string> read_dictionary(const std::filesystem::path& path);
 
-std::vector<int> get_letter_hist(const Level& level);
-
 void filter_dictionary(const Level& level, std::vector<std::string>& dictionary);
 
 std::ostream& operator<<(std::ostream& out, const Row& row);
