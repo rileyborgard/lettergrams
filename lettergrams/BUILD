@@ -22,8 +22,8 @@ cc_library(
 )
 
 cc_binary(
-    name = "lettergrams",
-    srcs = ["lettergrams.cc"],
+    name = "solver",
+    srcs = ["solver.cc"],
     data = [
         "res/dictionary.txt",
         "res/level.txt",

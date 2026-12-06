@@ -3,6 +3,7 @@
 #include "lettergrams/constants.h"
 #include "lettergrams/tile.h"
 
+#include <iostream>
 #include <filesystem>
 #include <string>
 #include <sstream>
@@ -36,25 +37,10 @@ Level read_level(const std::filesystem::path& path) {
     level.tiles.assign(kGridSize, std::vector<Tile>(kGridSize, Tile::kBlank));
     for (int iRow = 0; iRow < kGridSize; iRow++) {
         getline(in, line);
-	    std::cout << "Line: " << line << std::endl;
         std::stringstream ss(line);
         for (int iCol = 0; iCol < kGridSize; iCol++) {
-            std::string token;
-	        ss >> token;
             Tile tile;
-            if (token == "_") {
-                tile = Tile::kBlank;
-            } else if (token == "l") {
-                tile = Tile::kDL;
-            } else if (token == "w") {
-                tile = Tile::kDW;
-            } else if (token == "L") {
-                tile = Tile::kTL;
-            } else if (token == "W") {
-                tile = Tile::kTW;
-            } else {
-                abort();
-            }
+            ss >> tile;
             level.tiles[iRow][iCol] = tile;
         }
     }

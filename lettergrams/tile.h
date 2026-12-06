@@ -53,3 +53,24 @@ std::ostream& operator<<(std::ostream& out, const Tile& tile) {
     }
     abort();
 }
+
+std::istream& operator>>(std::istream& in, Tile& tile) {
+    std::string token;
+    in >> token;
+
+    if (token == "_") {
+        tile = Tile::kBlank;
+    } else if (token == "l") {
+        tile = Tile::kDL;
+    } else if (token == "w") {
+        tile = Tile::kDW;
+    } else if (token == "L") {
+        tile = Tile::kTL;
+    } else if (token == "W") {
+        tile = Tile::kTW;
+    } else {
+        std::cerr << "Invalid tile: \"" << token << "\"" << std::endl;
+        in.setstate(std::ios::failbit);
+    }
+    return in;
+}
