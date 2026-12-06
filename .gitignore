@@ -1,6 +1,6 @@
 core
-lettergrams
-lettergrams_debug
-lettergrams_profile
 perf.data
-
+bazel-bin
+bazel-lettergrams
+bazel-out
+bazel-testlogs

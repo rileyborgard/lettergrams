@@ -124,17 +124,18 @@ std::ostream& operator<<(std::ostream& out, const Level& level) {
     return out;
 }
 
-Level read_level(std::string path) {
+Level read_level(const std::string& path) {
     Level level;
     std::ifstream in(path);
     std::string line;
     level.tiles.assign(kGridSize, std::vector<Tile>(kGridSize, Tile::kBlank));
     for (int iRow = 0; iRow < kGridSize; iRow++) {
-        assert(getline(in, line));
+        getline(in, line);
+	std::cout << "Line: " << line << std::endl;
         std::stringstream ss(line);
         for (int iCol = 0; iCol < kGridSize; iCol++) {
             std::string token;
-            assert(ss >> token);
+	    ss >> token;
             Tile tile;
             if (token == "_") {
                 tile = Tile::kBlank;
@@ -652,7 +653,8 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             if (grid_val != kStarVal) {
                 continue;
             }
-            assert(push_letter(row.letters[j]));
+	    const bool ok = push_letter(row.letters[j]);
+	    assert(ok);
             grid_val = row.letters[j];
         }
     };
@@ -662,7 +664,8 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             if (grid_val != kStarVal) {
                 continue;
             }
-            assert(push_letter(col.letters[i]));
+	    const bool ok = push_letter(col.letters[i]);
+	    assert(ok);
             grid_val = col.letters[i];
         }
     };
@@ -814,16 +817,16 @@ void solve_level(std::string level_path) {
     std::vector<int> points = get_points();
 
     Level level = read_level(level_path);
-    std::cout << level << '\n';
+    std::cout << "Level:\n" << level << std::endl;
 
     std::vector<std::string> dictionary = read_dictionary();
     filter_dictionary(level, dictionary);
 
-    std::cout << "Filtered dictionary size: " << dictionary.size() << '\n';
+    std::cout << "Filtered dictionary size: " << dictionary.size() << std::endl;
 
     std::optional<Solution> maybe_solution = find_optimal_solution(level, dictionary, points);
     if (!maybe_solution) {
-        std::cout << "Failed to find a solution!\n";
+        std::cout << "Failed to find a solution!" << std::endl;
         return;
     }
 
@@ -834,7 +837,7 @@ void solve_level(std::string level_path) {
         std::cout << "Solution is invalid!\n";
         return;
     }
-    std::cout << "Solution:\n" << solution;
+    std::cout << solution;
     std::cout << "Score: " << get_score(level, points, solution) << '\n';
 }
 
