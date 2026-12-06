@@ -476,7 +476,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         for (int j = 0; j < kGridSize; j++) {
             const int grid_val = solution.grid[i][j];
             if (grid_val == kStarVal) {
-                if (!handle.push_letter(row.letters[j])) {
+                if (!handle.claim(row.letters[j])) {
                     return false;
                 }
             } else if (grid_val != row.letters[j]) {
@@ -490,7 +490,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
         for (int i = 0; i < kGridSize; i++) {
             const int grid_val = solution.grid[i][j];
             if (grid_val == kStarVal) {
-                if (!handle.push_letter(col.letters[i])) {
+                if (!handle.claim(col.letters[i])) {
                     return false;
                 }
             } else if (grid_val != col.letters[i]) {
@@ -508,7 +508,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             if (grid_val != kStarVal) {
                 continue;
             }
-            [[maybe_unused]] const bool ok = handle.push_letter(row.letters[j]);
+            [[maybe_unused]] const bool ok = handle.claim(row.letters[j]);
             assert(ok);
             grid_val = row.letters[j];
         }
@@ -519,7 +519,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             if (grid_val != kStarVal) {
                 continue;
             }
-            [[maybe_unused]] const bool ok = handle.push_letter(col.letters[i]);
+            [[maybe_unused]] const bool ok = handle.claim(col.letters[i]);
             assert(ok);
             grid_val = col.letters[i];
         }
