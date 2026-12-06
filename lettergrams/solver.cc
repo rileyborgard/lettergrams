@@ -47,12 +47,12 @@ int get_optimistic_score(const Level& level, const Solution& solution, const std
     }
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
-            if (solution.grid[i][j] == kBlankVal) {
+            if (solution(i, j) == kBlankVal) {
                 continue;
             }
             int j2 = j;
             int word_mult = 1;
-            while (j2 < kGridSize && solution.grid[i][j2] != kBlankVal) {
+            while (j2 < kGridSize && solution(i, j2) != kBlankVal) {
                 word_mult *= word_multiplier(level.tiles[i][j2]);
                 j2++;
             }
@@ -66,12 +66,12 @@ int get_optimistic_score(const Level& level, const Solution& solution, const std
     }
     for (int j = 0; j < kGridSize; j++) {
         for (int i = 0; i < kGridSize; i++) {
-            if (solution.grid[i][j] == kBlankVal) {
+            if (solution(i, j) == kBlankVal) {
                 continue;
             }
             int i2 = i;
             int word_mult = 1;
-            while (i2 < kGridSize && solution.grid[i2][j] != kBlankVal) {
+            while (i2 < kGridSize && solution(i2, j) != kBlankVal) {
                 word_mult *= word_multiplier(level.tiles[i2][j]);
                 i2++;
             }
@@ -87,7 +87,7 @@ int get_optimistic_score(const Level& level, const Solution& solution, const std
     std::vector<int> mult_set;
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
-            const int grid_val = solution.grid[i][j];
+            const int grid_val = solution(i, j);
             if (grid_val == kBlankVal) {
                 continue;
             }
@@ -126,9 +126,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     std::cout << "Number of valid rows: " << valid_rows.size() << '\n';
 
     // Maintain current state of the search
-    Solution solution{
-        std::vector<std::vector<int>>(kGridSize, std::vector<int>(kGridSize, kStarVal))
-    };
+    Solution solution{};
 
     Solution best_solution = solution;
     int best_score = -1;
@@ -152,7 +150,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     auto is_row_consistent = [&](int i, const Row& row) -> bool {
         LetterTracker::Handle handle(tracker);
         for (int j = 0; j < kGridSize; j++) {
-            const int grid_val = solution.grid[i][j];
+            const int grid_val = solution(i, j);
             if (grid_val == kStarVal) {
                 if (!handle.claim(row.letters[j])) {
                     return false;
@@ -166,7 +164,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     auto is_col_consistent = [&](int j, const Row& col) -> bool {
         LetterTracker::Handle handle(tracker);
         for (int i = 0; i < kGridSize; i++) {
-            const int grid_val = solution.grid[i][j];
+            const int grid_val = solution(i, j);
             if (grid_val == kStarVal) {
                 if (!handle.claim(col.letters[i])) {
                     return false;
@@ -182,7 +180,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     };
     auto place_row = [&](int i, const Row& row, LetterTracker::Handle& handle) -> void {
         for (int j = 0; j < kGridSize; j++) {
-            int& grid_val = solution.grid[i][j];
+            int& grid_val = solution(i, j);
             if (grid_val != kStarVal) {
                 continue;
             }
@@ -193,7 +191,7 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     };
     auto place_col = [&](int j, const Row& col, LetterTracker::Handle& handle) -> void {
         for (int i = 0; i < kGridSize; i++) {
-            int& grid_val = solution.grid[i][j];
+            int& grid_val = solution(i, j);
             if (grid_val != kStarVal) {
                 continue;
             }
@@ -208,14 +206,14 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     auto unplace_row = [&](int i) -> void {
         for (int j = 0; j < kGridSize; j++) {
             if (!col_decided[j]) {
-                solution.grid[i][j] = kStarVal;
+                solution(i, j) = kStarVal;
             }
         }
     };
     auto unplace_col = [&](int j) -> void {
         for (int i = 0; i < kGridSize; i++) {
             if (!row_decided[i]) {
-                solution.grid[i][j] = kStarVal;
+                solution(i, j) = kStarVal;
             }
         }
     };

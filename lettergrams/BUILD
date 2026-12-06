@@ -29,10 +29,18 @@ cc_library(
 )
 
 cc_library(
+    name = "grid",
+    hdrs = ["grid.h"],
+)
+
+cc_library(
     name = "solution",
     hdrs = ["solution.h"],
     srcs = ["solution.cc"],
-    deps = [":constants"],
+    deps = [
+        ":constants",
+        ":grid",
+    ],
 )
 
 cc_library(
