@@ -100,7 +100,7 @@ std::ostream& operator<<(std::ostream& out, const Tile& tile) {
     case Tile::kTW:
         return out << 'W';
     }
-    __builtin_unreachable();
+    assert(false);
 }
 
 struct Level {
@@ -131,11 +131,11 @@ Level read_level(const std::string& path) {
     level.tiles.assign(kGridSize, std::vector<Tile>(kGridSize, Tile::kBlank));
     for (int iRow = 0; iRow < kGridSize; iRow++) {
         getline(in, line);
-	std::cout << "Line: " << line << std::endl;
+	    std::cout << "Line: " << line << std::endl;
         std::stringstream ss(line);
         for (int iCol = 0; iCol < kGridSize; iCol++) {
             std::string token;
-	    ss >> token;
+	        ss >> token;
             Tile tile;
             if (token == "_") {
                 tile = Tile::kBlank;
