@@ -477,8 +477,6 @@ struct Row {
     // 26: blank
     // 27: star
     std::vector<int> letters;
-    // bit i set if this row can form a word with the i-th letter
-    int mask;
 
     bool operator<(const Row& o) const {
         return letters < o.letters;
@@ -541,15 +539,8 @@ std::vector<Row> get_valid_rows(const Level& level, const std::vector<std::strin
         }
 
         if (valid) {
-            int mask = 0;
-            for (int i = 0; i < kGridSize; i++) {
-                if (combination[i] != 26 && ((i > 0 && combination[i - 1] != 26) || (i + 1 < kGridSize && combination[i + 1] != 26))) {
-                    mask |= (1 << i);
-                }
-            }
             ans.push_back(Row{
                 .letters = combination,
-                .mask = mask,
             });
         }
 
