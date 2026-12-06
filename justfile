@@ -1,2 +1,2 @@
 run:
-    bazel run //:lettergrams
+    bazel run //lettergrams

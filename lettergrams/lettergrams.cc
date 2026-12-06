@@ -4,6 +4,7 @@
 #include <sstream>
 #include <string>
 #include <cassert>
+#include <filesystem>
 #include <iostream>
 #include <algorithm>
 #include <queue>
@@ -11,6 +12,10 @@
 #include <climits>
 #include <optional>
 #include <utility>
+
+#include "lettergrams/constants.h"
+#include "lettergrams/tile.h"
+#include "lettergrams/level.h"
 
 // Defer callback
 template <typename F>
@@ -29,13 +34,9 @@ Defer<F> make_defer(F&& f) {
 #define DEFER_CONCAT(x, y) DEFER_CONCAT_INNER(x, y)
 #define DEFER(code) auto DEFER_CONCAT(_defer_, __COUNTER__) = make_defer([&]() { code; })
 
-constexpr static int kGridSize = 5;
-constexpr static int kBlankVal = 26;
-constexpr static int kStarVal = 27;
-
-std::vector<int> get_points() {
+std::vector<int> get_points(const std::filesystem::path& path) {
     std::vector<int> points(28, 0);
-    std::ifstream in("res/points.txt");
+    std::ifstream in(path);
     std::string line;
     while (getline(in, line)) {
         std::stringstream ss(line);
@@ -51,122 +52,8 @@ std::vector<int> get_points() {
     return points;
 }
 
-enum class Tile : uint8_t {
-    kBlank,
-    kDL,
-    kTL,
-    kDW,
-    kTW,
-};
-
-int letter_multiplier(Tile tile) {
-    switch (tile) {
-        case Tile::kDL:
-            return 2;
-        case Tile::kTL:
-            return 3;
-        case Tile::kBlank:
-        case Tile::kDW:
-        case Tile::kTW:
-            return 1;
-    }
-    assert(false);
-}
-
-int word_multiplier(Tile tile) {
-    switch (tile) {
-        case Tile::kDW:
-            return 2;
-        case Tile::kTW:
-            return 3;
-        case Tile::kBlank:
-        case Tile::kDL:
-        case Tile::kTL:
-            return 1;
-    }
-    assert(false);
-}
-
-std::ostream& operator<<(std::ostream& out, const Tile& tile) {
-    switch (tile) {
-    case Tile::kBlank:
-        return out << '_';
-    case Tile::kDL:
-        return out << 'l';
-    case Tile::kTL:
-        return out << 'L';
-    case Tile::kDW:
-        return out << 'w';
-    case Tile::kTW:
-        return out << 'W';
-    }
-    assert(false);
-}
-
-struct Level {
-    std::vector<std::vector<Tile>> tiles;
-    std::vector<int> letters;
-};
-
-std::ostream& operator<<(std::ostream& out, const Level& level) {
-    for (int i = 0; i < kGridSize; i++) {
-        for (int j = 0; j < kGridSize; j++) {
-            out << level.tiles[i][j];
-            if (j + 1 < kGridSize) {
-                out << ' ';
-            }
-        }
-        out << '\n';
-    }
-    for (const int letter : level.letters) {
-        out << (char) ('A' + letter) << ' ';
-    }
-    return out;
-}
-
-Level read_level(const std::string& path) {
-    Level level;
+std::vector<std::string> read_dictionary(const std::filesystem::path& path) {
     std::ifstream in(path);
-    std::string line;
-    level.tiles.assign(kGridSize, std::vector<Tile>(kGridSize, Tile::kBlank));
-    for (int iRow = 0; iRow < kGridSize; iRow++) {
-        getline(in, line);
-	    std::cout << "Line: " << line << std::endl;
-        std::stringstream ss(line);
-        for (int iCol = 0; iCol < kGridSize; iCol++) {
-            std::string token;
-	        ss >> token;
-            Tile tile;
-            if (token == "_") {
-                tile = Tile::kBlank;
-            } else if (token == "l") {
-                tile = Tile::kDL;
-            } else if (token == "w") {
-                tile = Tile::kDW;
-            } else if (token == "L") {
-                tile = Tile::kTL;
-            } else if (token == "W") {
-                tile = Tile::kTW;
-            } else {
-                assert(false);
-            }
-            level.tiles[iRow][iCol] = tile;
-        }
-    }
-    while (getline(in, line)) {
-        std::stringstream ss(line);
-        std::string token;
-        while (ss >> token) {
-            assert(token.length() == 1);
-            assert(token[0] >= 'A' && token[0] <= 'Z');
-            level.letters.push_back(token[0] - 'A');
-        }
-    }
-    return level;
-}
-
-std::vector<std::string> read_dictionary() {
-    std::ifstream in("res/dictionary.txt");
     std::string line;
     
     std::vector<std::string> dictionary;
@@ -644,8 +531,8 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             if (grid_val != kStarVal) {
                 continue;
             }
-	    const bool ok = push_letter(row.letters[j]);
-	    assert(ok);
+            [[maybe_unused]] const bool ok = push_letter(row.letters[j]);
+            assert(ok);
             grid_val = row.letters[j];
         }
     };
@@ -655,8 +542,8 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
             if (grid_val != kStarVal) {
                 continue;
             }
-	    const bool ok = push_letter(col.letters[i]);
-	    assert(ok);
+            [[maybe_unused]] const bool ok = push_letter(col.letters[i]);
+            assert(ok);
             grid_val = col.letters[i];
         }
     };
@@ -804,13 +691,13 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     return best_solution;
 }
 
-void solve_level(std::string level_path) {
-    std::vector<int> points = get_points();
+void solve_level(const std::filesystem::path& level_path) {
+    std::vector<int> points = get_points(kPointsPath);
 
     Level level = read_level(level_path);
     std::cout << "Level:\n" << level << std::endl;
 
-    std::vector<std::string> dictionary = read_dictionary();
+    std::vector<std::string> dictionary = read_dictionary(kDictionaryPath);
     filter_dictionary(level, dictionary);
 
     std::cout << "Filtered dictionary size: " << dictionary.size() << std::endl;
@@ -833,5 +720,5 @@ void solve_level(std::string level_path) {
 }
 
 int main() {
-    solve_level("res/level.txt");
+    solve_level(kLevelPath);
 }
