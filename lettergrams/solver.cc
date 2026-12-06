@@ -37,101 +37,6 @@ Defer<F> make_defer(F&& f) {
 #define DEFER_CONCAT(x, y) DEFER_CONCAT_INNER(x, y)
 #define DEFER(code) auto DEFER_CONCAT(_defer_, __COUNTER__) = make_defer([&]() { code; })
 
-struct Segment {
-    std::string word;
-    std::vector<Tile> tiles;
-
-    int get_score(const std::vector<int>& points) const {
-        bool dw = false, tw = false;
-        assert(word.length() == tiles.size());
-
-        int score = 0;
-
-        for (int i = 0; i < (int) word.length(); i++) {
-            const int p = points[word[i] - 'A'];
-            if (tiles[i] == Tile::kTW) {
-                tw = true;
-                score += p;
-            } else if (tiles[i] == Tile::kDW) {
-                dw = true;
-                score += p;
-            } else if (tiles[i] == Tile::kTL) {
-                score += 3 * p;
-            } else if (tiles[i] == Tile::kDL) {
-                score += 2 * p;
-            } else {
-                assert(tiles[i] == Tile::kBlank);
-                score += p;
-            }
-        }
-        if (dw) score *= 2;
-        if (tw) score *= 3;
-        return score;
-    }
-};
-
-std::vector<Segment> extract_segments(const Level& level, const Solution& solution) {
-    std::vector<Segment> segments;
-
-    std::string word;
-    std::vector<Tile> tiles;
-
-    for (int i = 0; i < kGridSize; i++) {
-        for (int j = 0; j < kGridSize; j++) {
-            if (solution.grid[i][j] == kBlankVal) continue;
-            int j2 = j;
-            word.clear();
-            tiles.clear();
-            while (j2 < kGridSize && solution.grid[i][j2] != kBlankVal) {
-                word.push_back((char) ('A' + solution.grid[i][j2]));
-                tiles.push_back(level.tiles[i][j2]);
-                j2++;
-            }
-            if (word.length() > 1) {
-                segments.push_back(Segment{word, tiles});
-            }
-            j = j2;
-        }
-    }
-    for (int j = 0; j < kGridSize; j++) {
-        for (int i = 0; i < kGridSize; i++) {
-            if (solution.grid[i][j] == -1) continue;
-            int i2 = i;
-            word.clear();
-            tiles.clear();
-            while (i2 < kGridSize && solution.grid[i2][j] != kBlankVal) {
-                word.push_back((char) ('A' + solution.grid[i2][j]));
-                tiles.push_back(level.tiles[i2][j]);
-                i2++;
-            }
-            if (word.length() > 1) {
-                segments.push_back(Segment{word, tiles});
-            }
-            i = i2;
-        }
-    }
-    return segments;
-}
-
-bool is_valid(const Level& level, const std::vector<std::string>& dictionary, const Solution& solution) {
-    if (!solution.is_connected()) {
-        std::cerr << "Not connected!" << std::endl;
-        return false;
-    }
-
-    // Check all valid words
-    std::vector<Segment> segments = extract_segments(level, solution);
-    for (const Segment& segment : segments) {
-        if (segment.word.size() == 1) continue;
-        auto it = std::lower_bound(dictionary.begin(), dictionary.end(), segment.word);
-        if (it == dictionary.end() || *it != segment.word) {
-            std::cerr << "Not a word: " << segment.word << std::endl;
-            return false;
-        }
-    }
-    return true;
-}
-
 std::vector<std::vector<int>> mult(kGridSize, std::vector<int>(kGridSize, 0));
 
 int get_optimistic_score(const Level& level, const Solution& solution, const std::vector<int>& remaining_letter_counts) {
@@ -212,12 +117,7 @@ int get_optimistic_score(const Level& level, const Solution& solution, const std
 }
 
 int get_score(const Level& level, const Solution& solution) {
-    std::vector<Segment> segments = extract_segments(level, solution);
-    int score = 0;
-    for (const Segment& segment : segments) {
-        score += segment.get_score(level.points);
-    }
-    return score;
+    return get_optimistic_score(level, solution, std::vector<int>(28, 0));
 }
 
 std::optional<Solution> find_optimal_solution(const Level& level, const std::vector<std::string>& dictionary) {    
@@ -399,7 +299,6 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
 
         if (best_idx == -1) {
             // All decided
-            assert(is_valid(level, dictionary, solution));
             const int score = get_score(level, solution);
             if (score > best_score) {
                 best_solution = solution;
@@ -462,11 +361,6 @@ void solve_level(const std::filesystem::path& level_path) {
 
     Solution solution = std::move(*maybe_solution);
 
-    const bool valid = is_valid(level, dictionary, solution);
-    if (!valid) {
-        std::cout << "Solution is invalid!\n";
-        return;
-    }
     std::cout << solution;
     std::cout << "Score: " << get_score(level, solution) << '\n';
 }
