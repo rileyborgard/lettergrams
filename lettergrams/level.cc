@@ -24,6 +24,15 @@ std::vector<int> read_points() {
 
 }  // namespace
 
+std::vector<int> get_letter_hist(const Level& level) {
+    std::vector<int> letter_count(28, 0);
+    for (int letter : level.letters) {
+        letter_count[letter]++;
+    }
+    letter_count[kBlankVal] = kGridSize * kGridSize - level.letters.size();
+    return letter_count;
+}
+
 std::ostream& operator<<(std::ostream& out, const Level& level) {
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {

@@ -3,3 +3,12 @@ build --compilation_mode=opt
 build --cxxopt="-fmax-errors=10"
 build --cxxopt="-Wall"
 build --cxxopt="-Werror"
+
+build:asan --strip=never
+build:asan --copt=-fsanitize=undefined,address
+build:asan --copt=-DADDRESS_SANITIZER
+build:asan --copt=-O1
+build:asan --copt=-g
+build:asan --copt=-fno-omit-frame-pointer
+build:asan --linkopt=-fsanitize=undefined,address
+build:asan --platform_suffix=-asan

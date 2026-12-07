@@ -8,7 +8,6 @@
 struct Solution {
 public:
     Solution();
-    Solution(const std::vector<std::string>& strings);
 
     bool is_connected() const;
 

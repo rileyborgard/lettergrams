@@ -47,7 +47,10 @@ cc_library(
     name = "dictionary",
     hdrs = ["dictionary.h"],
     srcs = ["dictionary.cc"],
-    deps = [":level"],
+    deps = [
+        ":letter_tracker",
+        ":level",
+    ],
 )
 
 cc_library(
@@ -55,6 +58,7 @@ cc_library(
     hdrs = ["solution_builder.h"],
     deps = [
         ":constants",
+        ":dictionary",
         ":solution",
         ":level",
     ],
@@ -69,10 +73,11 @@ cc_binary(
         "res/points.txt",
     ],
     deps = [
+        ":dictionary",
         ":level",
-        ":tile",
         ":letter_tracker",
         ":solution",
-        ":dictionary",
+        ":solution_builder",
+        ":tile",
     ],
 )
