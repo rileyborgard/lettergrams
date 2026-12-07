@@ -136,12 +136,12 @@ std::optional<Solution> find_optimal_solution(const Level& level, const std::vec
     int upper_bound_score = get_optimistic_score(level, builder.solution(), builder.tracker().count());
     std::cout << "Upper bound on score: " << upper_bound_score << std::endl;
 
-    // int counter = 0;
+    int counter = 0;
 
     auto search = [&](auto& search) -> bool {
-        // if (++counter < 30) {
+        if (++counter % 100 == 0) {
             std::cout << std::vector<Solution>{best_solution, builder.solution()} << "Best score found: " << best_score << "\n" << std::endl;
-        // }
+        }
 
         // For each row and column, count how many possible valid rows.
         // Pick the row / column with the fewest possible options remaining

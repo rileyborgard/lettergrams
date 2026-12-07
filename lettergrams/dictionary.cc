@@ -33,10 +33,10 @@ void filter_dictionary(const Level& level, std::vector<std::string>& dictionary)
         LetterTracker::Handle handle(tracker);
         for (char c : word) {
             if (!handle.claim(c - 'A')) {
-                return false;
+                return true;
             }
         }
-        return true;
+        return false;
     }), dictionary.end());
 }
 
