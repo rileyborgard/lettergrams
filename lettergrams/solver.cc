@@ -21,9 +21,9 @@
 #include "lettergrams/solution_builder.h"
 #include "lettergrams/dictionary.h"
 
-std::vector<std::vector<int>> mult(kGridSize, std::vector<int>(kGridSize, 0));
 
 int get_optimistic_score(const Level& level, const Solution& solution, const std::vector<int>& remaining_letter_counts) {
+    static std::vector<std::vector<int>> mult(kGridSize, std::vector<int>(kGridSize, 0));
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
             mult[i][j] = 0;
@@ -69,7 +69,7 @@ int get_optimistic_score(const Level& level, const Solution& solution, const std
     }
     int score = 0;
     static std::vector<int> mult_set;
-    mult_set.clear();
+    std::fill(mult_set.begin(), mult_set.end(), 0);
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
             const int grid_val = solution(i, j);
@@ -77,28 +77,45 @@ int get_optimistic_score(const Level& level, const Solution& solution, const std
                 continue;
             }
             if (grid_val == kStarVal) {
-                mult_set.push_back(mult[i][j]);
+                if ((mult[i][j] >= (int) mult_set.size())) {
+                    mult_set.resize(mult[i][j] + 1);
+                }
+                mult_set[mult[i][j]]++;
                 continue;
             }
             score += level.points[grid_val] * mult[i][j];
         }
     }
-    static std::vector<int> point_set;
-    point_set.clear();
+    constexpr static int kMaxPoints = 10;
+    static std::vector<int> point_set(kMaxPoints + 1);
+    std::fill(point_set.begin(), point_set.end(), 0);
     for (int i = 0; i < (int) remaining_letter_counts.size(); i++) {
-        for (int count = 0; count < remaining_letter_counts[i]; count++) {
-            point_set.push_back(level.points[i]);
+        if (remaining_letter_counts[i] == 0) continue;
+        assert(level.points[i] <= kMaxPoints);
+        point_set[level.points[i]] += remaining_letter_counts[i];
+    }
+
+    int j = (int) mult_set.size() - 1;
+    for (int i = (int) point_set.size() - 1; i >= 0; i--) {
+        if (point_set[i] == 0) continue;
+        while (true) {
+            while (j >= 0 && mult_set[j] == 0) j--;
+            assert(j >= 0);
+            const bool nxt = (point_set[i] <= mult_set[j]);
+            if (nxt) {
+                score += point_set[i] * i * j;
+                mult_set[j] -= point_set[i];
+                break;
+            } else {
+                score += mult_set[j] * i * j;
+                point_set[i] -= mult_set[j];
+                mult_set[j] = 0;
+                j--;
+                continue;
+            }
         }
     }
 
-    assert(point_set.size() <= mult_set.size());
-
-    std::partial_sort(mult_set.begin(), mult_set.begin() + point_set.size(), mult_set.end(), std::greater<int>());
-    std::sort(point_set.begin(), point_set.end(), std::greater<int>());
-
-    for (int i = 0; i < (int) point_set.size(); i++) {
-        score += mult_set[i] * point_set[i];
-    }
     return score;
 }
 

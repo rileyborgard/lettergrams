@@ -1,5 +1,6 @@
 core
 perf.data
+perf.data.old
 bazel-bin
 bazel-lettergrams
 bazel-out
