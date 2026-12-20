@@ -68,7 +68,8 @@ int get_optimistic_score(const Level& level, const Solution& solution, const std
         }
     }
     int score = 0;
-    std::vector<int> mult_set;
+    static std::vector<int> mult_set;
+    mult_set.clear();
     for (int i = 0; i < kGridSize; i++) {
         for (int j = 0; j < kGridSize; j++) {
             const int grid_val = solution(i, j);
@@ -82,7 +83,8 @@ int get_optimistic_score(const Level& level, const Solution& solution, const std
             score += level.points[grid_val] * mult[i][j];
         }
     }
-    std::vector<int> point_set;
+    static std::vector<int> point_set;
+    point_set.clear();
     for (int i = 0; i < (int) remaining_letter_counts.size(); i++) {
         for (int count = 0; count < remaining_letter_counts[i]; count++) {
             point_set.push_back(level.points[i]);
